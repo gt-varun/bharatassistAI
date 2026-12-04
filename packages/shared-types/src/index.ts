@@ -59,6 +59,8 @@ export interface Scheme {
   lastVerifiedAt: string | Date;
   sourceRef: string;
   extractionConfidence: number | null;
+  /** Imported records remain browseable but cannot drive eligibility claims until reviewed. */
+  dataReviewStatus?: 'verified' | 'needs_review';
   createdAt?: string | Date;
   updatedAt?: string | Date;
 }
@@ -97,6 +99,8 @@ export interface CitizenProfile {
   educationLevel?: string | null;
   category?: string | null;
   disabilityStatus?: boolean | null;
+  /** Asked only where a scheme's rules depend on a parent's tax status. */
+  parentIncomeTaxPayer?: boolean | null;
   maritalStatus?: string | null;
   landOwnershipAcres?: number | null;
   businessType?: string | null;
@@ -141,6 +145,7 @@ export interface ConversationMessage {
   content: string;
   timestamp: string | Date;
   sourceSchemeIds?: string[];
+  noMatch?: boolean;
 }
 
 export interface Conversation {

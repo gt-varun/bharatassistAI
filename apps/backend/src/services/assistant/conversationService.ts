@@ -1,6 +1,8 @@
 import type { Scheme, ConversationMessage, CitizenProfile } from '@bharatassist/shared-types';
 import { ConversationModel } from '../../models/Conversation.js';
 import { CitizenProfileModel } from '../../models/CitizenProfile.js';
+import { SchemeModel } from '../../models/Scheme.js';
+import { rankSchemes } from '../recommendations/scoringService.js';
 import { searchSchemes, getSchemeBySlugOrId } from '../ai/retrievalService.js';
 import { callAI, buildCacheKey } from '../ai/aiGateway.js';
 import { ASSISTANT_PROMPT_VERSION } from '../ai/prompts.js';
@@ -22,7 +24,7 @@ import { logger } from '../../utils/logger.js';
  * to reinvent any of it.
  */
 
-const MAX_CONTEXT_SCHEMES = 5;
+const MAX_CONTEXT_SCHEMES = 3;
 const RESPONSE_CACHE_TTL_MS = 5 * 60 * 1000;
 
 const NO_MATCH_TEXT =
@@ -38,6 +40,8 @@ export interface AssistantMessageInput {
   message: string;
   /** Optional scheme slug/id the conversation is scoped to (e.g. arrived via "Explain this simpler"). */
   schemeId?: string;
+  /** Previous turn's grounded scheme references, for follow-up questions. */
+  contextSchemeIds?: string[];
   /** Continue an existing conversation; omitted or unrecognised starts a new one. */
   conversationId?: string;
   /** Absent for a guest — guest turns are answered but never persisted. */
@@ -57,7 +61,7 @@ export interface AssistantSourceRef {
  * docs/scheme-database.md §8), only returned on the live API response.
  */
 export interface AssistantExplainability {
-  provider: 'groq' | 'gemini' | 'offline';
+  provider: 'ollama' | 'groq' | 'gemini' | 'offline';
   model: string;
   promptVersion: string;
   retrievedChunks: number;
@@ -80,17 +84,16 @@ export interface AssistantMessageOutput {
 function formatSchemeForContext(scheme: Scheme): string {
   const lines = [
     `Scheme: ${scheme.name}`,
-    `Department: ${scheme.department}`,
     `Level: ${scheme.level}${scheme.state ? ` (${scheme.state})` : ' (central, all states)'}`,
-    `Benefit: ${scheme.benefitSummary}`,
-    `Eligibility summary: ${scheme.eligibilitySummaryPlain}`,
-    `Status: ${scheme.status}`
+    `Benefit: ${scheme.benefitSummary.slice(0, 240)}`,
+    `Eligibility: ${scheme.eligibilitySummaryPlain.slice(0, 240)}`
   ];
-  if (scheme.requiredDocuments?.length) {
-    lines.push(`Required documents: ${scheme.requiredDocuments.map((d) => d.label).join(', ')}`);
+  lines.push(`Application mode: ${scheme.applicationMode}`);
+  for (const field of (scheme.applicationFields ?? []).slice(0, 8)) {
+    lines.push(`Application step — ${field.fieldName}: ${field.instructions}${field.mandatory ? ' (required)' : ''}`);
   }
-  if (scheme.deadline) {
-    lines.push(`Deadline: ${new Date(scheme.deadline).toDateString()}`);
+  for (const document of (scheme.requiredDocuments ?? []).slice(0, 8)) {
+    lines.push(`Document — ${document.label}: ${document.howToObtain}${document.mandatory ? ' (required)' : ' (if applicable)'}`);
   }
   lines.push(`Official portal: ${scheme.officialPortalUrl}`);
   return lines.join('\n');
@@ -127,12 +130,17 @@ export function buildProfileContext(profile: Partial<ProfileContextFields> | nul
 }
 
 function buildSystemInstruction(intent: AssistantIntent, language: string): string {
+  const languageNames: Record<string, string> = {
+    en: 'English', hi: 'Hindi', kn: 'Kannada', ta: 'Tamil', te: 'Telugu', ml: 'Malayalam',
+    mr: 'Marathi', gu: 'Gujarati', bn: 'Bengali', pa: 'Punjabi', ur: 'Urdu'
+  };
+  const responseLanguage = languageNames[language.split('-')[0]] || 'English';
   return [
     'You are BharatAssist AI, a grounded assistant for Indian government scheme discovery. Follow these rules without exception:',
     '1. State only facts that appear in the "Retrieved scheme records" context you are given. Never invent a scheme name, eligibility rule, benefit amount, document, or deadline.',
     "2. You never calculate or declare whether the citizen is eligible for a scheme. Explain the eligibility criteria from the record, then tell them to use that scheme's Eligibility Checker for an official Eligible / Partially Eligible / Not Eligible result.",
     '3. When you name a scheme, use its exact name as given in the retrieved records.',
-    `4. Reply in this language: ${language}.`,
+    `4. Reply only in ${responseLanguage}. Every explanatory sentence, greeting, and follow-up question must be in ${responseLanguage}; never switch to English. Keep scheme names exactly as written in the retrieved record.`,
     '5. Keep the answer concise and in plain language. Define any government term you have to use.',
     '6. If a citizen profile is included in the context, you may use it to make your phrasing more specific to their situation — it never changes rule 2.',
     intentFraming(intent)
@@ -149,6 +157,20 @@ export async function handleAssistantMessage(
 ): Promise<AssistantMessageOutput> {
   const { message, schemeId, userId, language = 'en' } = input;
   const intent = classifyIntent(message);
+  const languageKey = language.split('-')[0];
+  const featuresByLanguage: Record<string, string> = {
+    en: 'I can help you find government schemes for your situation, show profile-based matches, explain eligibility and benefits in simple words, compare schemes, list documents and application steps, and search the scheme register. You can speak or type in your selected language. I cannot submit a government application for you; you apply on the official portal.',
+    hi: 'मैं आपकी स्थिति के अनुसार सरकारी योजनाएँ ढूँढ़ सकता हूँ, आपकी प्रोफ़ाइल से मेल खाने वाली योजनाएँ दिखा सकता हूँ, पात्रता और लाभ सरल भाषा में समझा सकता हूँ, योजनाओं की तुलना कर सकता हूँ और आवेदन के चरण व दस्तावेज़ बता सकता हूँ। आप चुनी हुई भाषा में बोल या लिख सकते हैं। मैं सरकारी आवेदन जमा नहीं करता; आवेदन आधिकारिक पोर्टल पर करें।',
+    kn: 'ನಿಮ್ಮ ಪರಿಸ್ಥಿತಿಗೆ ತಕ್ಕ ಸರ್ಕಾರಿ ಯೋಜನೆಗಳನ್ನು ಹುಡುಕಲು, ನಿಮ್ಮ ಪ್ರೊಫೈಲ್‌ಗೆ ಹೊಂದುವ ಯೋಜನೆಗಳನ್ನು ತೋರಿಸಲು, ಅರ್ಹತೆ ಮತ್ತು ಪ್ರಯೋಜನಗಳನ್ನು ಸರಳವಾಗಿ ವಿವರಿಸಲು, ಹೋಲಿಕೆ ಮಾಡಲು ಹಾಗೂ ಅರ್ಜಿ ಹಂತಗಳು ಮತ್ತು ದಾಖಲೆಗಳನ್ನು ತಿಳಿಸಲು ನಾನು ಸಹಾಯ ಮಾಡುತ್ತೇನೆ. ಆಯ್ದ ಭಾಷೆಯಲ್ಲಿ ಮಾತನಾಡಬಹುದು ಅಥವಾ ಬರೆಯಬಹುದು. ಸರ್ಕಾರಿ ಅರ್ಜಿಯನ್ನು ನಾನು ಸಲ್ಲಿಸುವುದಿಲ್ಲ; ಅಧಿಕೃತ ಪೋರ್ಟಲ್‌ನಲ್ಲಿ ಸಲ್ಲಿಸಿ.',
+    ta: 'உங்கள் நிலைக்கு ஏற்ற அரசு திட்டங்களைக் கண்டறியவும், உங்கள் சுயவிவரத்திற்குப் பொருந்தும் திட்டங்களைக் காட்டவும், தகுதி மற்றும் நன்மைகளை எளிமையாக விளக்கவும், ஒப்பிடவும், விண்ணப்பப் படிகள் மற்றும் ஆவணங்களைச் சொல்லவும் உதவுவேன். தேர்ந்தெடுத்த மொழியில் பேசலாம் அல்லது எழுதலாம். அரசு விண்ணப்பத்தை நான் சமர்ப்பிக்க மாட்டேன்; அதிகாரப்பூர்வ இணையதளத்தில் சமர்ப்பிக்கவும்.',
+    te: 'మీ పరిస్థితికి సరిపోయే ప్రభుత్వ పథకాలను కనుగొనడం, మీ ప్రొఫైల్‌కు సరిపోయే పథకాలను చూపడం, అర్హతలు మరియు ప్రయోజనాలను సులభంగా వివరించడం, పోల్చడం, దరఖాస్తు దశలు మరియు పత్రాలు చెప్పడంలో సహాయం చేస్తాను. మీరు ఎంచుకున్న భాషలో మాట్లాడవచ్చు లేదా టైప్ చేయవచ్చు. ప్రభుత్వ దరఖాస్తును నేను సమర్పించను; అధికారిక పోర్టల్‌లో సమర్పించండి.',
+    ml: 'നിങ്ങളുടെ സാഹചര്യത്തിന് അനുയോജ്യമായ സർക്കാർ പദ്ധതികൾ കണ്ടെത്താനും, പ്രൊഫൈലിന് ചേരുന്ന പദ്ധതികൾ കാണിക്കാനും, യോഗ്യതയും ആനുകൂല്യങ്ങളും ലളിതമായി വിശദീകരിക്കാനും, താരതമ്യം ചെയ്യാനും, അപേക്ഷാ ഘട്ടങ്ങളും രേഖകളും പറയാനും ഞാൻ സഹായിക്കും. തിരഞ്ഞെടുത്ത ഭാഷയിൽ സംസാരിക്കുകയോ എഴുതുകയോ ചെയ്യാം. സർക്കാർ അപേക്ഷ ഞാൻ സമർപ്പിക്കില്ല; ഔദ്യോഗിക പോർട്ടലിൽ സമർപ്പിക്കുക.',
+    mr: 'तुमच्या परिस्थितीनुसार सरकारी योजना शोधणे, प्रोफाइलशी जुळणाऱ्या योजना दाखवणे, पात्रता व फायदे सोप्या भाषेत समजावणे, तुलना करणे आणि अर्जाच्या पायऱ्या व कागदपत्रे सांगणे यात मी मदत करतो. निवडलेल्या भाषेत बोला किंवा लिहा. सरकारी अर्ज मी जमा करत नाही; अधिकृत पोर्टलवर अर्ज करा.',
+    gu: 'તમારી પરિસ્થિતિને અનુરૂપ સરકારી યોજનાઓ શોધવા, તમારી પ્રોફાઇલને મળતી યોજનાઓ બતાવવા, પાત્રતા અને લાભ સરળ રીતે સમજાવવા, સરખામણી કરવા અને અરજીના પગલાં તથા દસ્તાવેજો જણાવવામાં મદદ કરું છું. પસંદ કરેલી ભાષામાં બોલો અથવા લખો. સરકારી અરજી હું સબમિટ કરતો નથી; સત્તાવાર પોર્ટલ પર કરો.',
+    bn: 'আপনার পরিস্থিতির উপযুক্ত সরকারি প্রকল্প খুঁজতে, আপনার প্রোফাইলের সঙ্গে মেলে এমন প্রকল্প দেখাতে, যোগ্যতা ও সুবিধা সহজ ভাষায় বুঝিয়ে বলতে, তুলনা করতে এবং আবেদনের ধাপ ও নথি জানাতে আমি সাহায্য করি। নির্বাচিত ভাষায় বলুন বা লিখুন। আমি সরকারি আবেদন জমা দিই না; সরকারি পোর্টালে জমা দিন।',
+    pa: 'ਤੁਹਾਡੀ ਸਥਿਤੀ ਮੁਤਾਬਕ ਸਰਕਾਰੀ ਯੋਜਨਾਵਾਂ ਲੱਭਣ, ਤੁਹਾਡੀ ਪ੍ਰੋਫ਼ਾਈਲ ਨਾਲ ਮੇਲ ਖਾਂਦੀਆਂ ਯੋਜਨਾਵਾਂ ਦਿਖਾਉਣ, ਯੋਗਤਾ ਅਤੇ ਲਾਭ ਸੌਖੇ ਸ਼ਬਦਾਂ ਵਿੱਚ ਸਮਝਾਉਣ, ਤੁਲਨਾ ਕਰਨ ਅਤੇ ਅਰਜ਼ੀ ਦੇ ਕਦਮ ਤੇ ਦਸਤਾਵੇਜ਼ ਦੱਸਣ ਵਿੱਚ ਮਦਦ ਕਰਦਾ ਹਾਂ। ਚੁਣੀ ਭਾਸ਼ਾ ਵਿੱਚ ਬੋਲੋ ਜਾਂ ਲਿਖੋ। ਮੈਂ ਸਰਕਾਰੀ ਅਰਜ਼ੀ ਜਮ੍ਹਾਂ ਨਹੀਂ ਕਰਦਾ; ਸਰਕਾਰੀ ਪੋਰਟਲ ਵਰਤੋ।',
+    ur: 'میں آپ کی صورتحال کے مطابق سرکاری اسکیمیں تلاش کرنے، آپ کے پروفائل سے ملتی اسکیمیں دکھانے، اہلیت اور فوائد آسان الفاظ میں سمجھانے، موازنہ کرنے اور درخواست کے مراحل و دستاویزات بتانے میں مدد کرتا ہوں۔ منتخب زبان میں بولیں یا لکھیں۔ میں سرکاری درخواست جمع نہیں کرتا؛ سرکاری پورٹل پر جمع کریں۔'
+  };
 
   const collected: Scheme[] = [];
   const seen = new Set<string>();
@@ -168,6 +190,51 @@ export async function handleAssistantMessage(
       pushUnique(await getSchemeBySlugOrId(schemeId, language));
     } catch (err) {
       logger.warn({ err, schemeId }, 'Could not load the scoped scheme for the assistant');
+    }
+  }
+
+  for (const id of (input.contextSchemeIds ?? []).slice(0, 5)) {
+    try { pushUnique(await getSchemeBySlugOrId(id, language)); }
+    catch { /* Ignore a stale or invalid reference and continue searching. */ }
+  }
+
+  // Scheme discovery for signed-in citizens must not depend on embeddings or
+  // keyword overlap. Rank the local catalogue against their saved profile so
+  // a natural-language request in any supported language still finds matches.
+  if (intent === 'recommend' && userId) {
+    try {
+      const profile = await CitizenProfileModel.findOne({ userId }).lean();
+      if (profile) {
+        const catalogue = await SchemeModel.find({}).lean();
+        const girlsRequest = /girls?|women|female|महिला|लड़क|பெண்கள்|మహిళ|ಹೆಣ್ಣು|സ്ത്രീ|महिला|સ્ત્રી|নারী|মেয়ে|ਲੜਕੀ|خواتین|لڑکی/i.test(message);
+        const rankingProfile = girlsRequest ? { ...profile, gender: 'female' } : profile;
+        rankSchemes(catalogue as Scheme[], rankingProfile as CitizenProfile).slice(0, MAX_CONTEXT_SCHEMES)
+          .forEach((record) => pushUnique(record.scheme));
+      }
+    } catch (err) {
+      logger.warn({ err, userId }, 'Profile-ranked scheme retrieval failed; trying regular retrieval');
+    }
+  }
+
+  const girlsRequest = intent === 'recommend' && /girls?|women|female|महिला|लड़क|பெண்கள்|మహిళ|ಹೆಣ್ಣು|സ്ത్రీ|নারী|মেয়ে|ਲੜਕੀ|خواتین|لڑکی/i.test(message);
+  if (!userId && girlsRequest) {
+    try {
+      const catalogue = await SchemeModel.find({}).lean() as Scheme[];
+      const mentionedState = [...new Set(catalogue.map((scheme) => scheme.state).filter((state): state is string => Boolean(state)))]
+        .find((state) => message.toLocaleLowerCase().includes(state.toLocaleLowerCase()));
+      const candidates = mentionedState
+        ? catalogue
+        : catalogue.filter((scheme) => scheme.level === 'central');
+      const girlsOnly = candidates.filter((scheme) =>
+        scheme.eligibilityRules?.genderRestriction?.toLowerCase() === 'female' ||
+        scheme.targetSegments?.some((segment) => segment.toLowerCase() === 'women') ||
+        /girls?|women|female/i.test(`${scheme.name} ${scheme.shortDescription}`)
+      );
+      const guestProfile = { userId: 'guest', gender: 'female', ...(mentionedState ? { currentState: mentionedState } : {}) } as CitizenProfile;
+      rankSchemes(girlsOnly.length ? girlsOnly : candidates, guestProfile).slice(0, MAX_CONTEXT_SCHEMES)
+        .forEach((record) => pushUnique(record.scheme));
+    } catch (err) {
+      logger.warn({ err }, 'Could not rank public girls-scheme results');
     }
   }
 
@@ -202,13 +269,17 @@ export async function handleAssistantMessage(
     } catch (err) {
       logger.warn({ err, userId }, 'Could not load citizen profile for assistant context');
     }
+  } else if (girlsRequest) {
+    profileContext = 'The visitor asked for schemes for girls but has not shared a state. The retrieved list is limited to central schemes. Answer in the requested language and invite them to choose or share their state for state-specific schemes.';
   }
 
   let content: string;
   let noMatch = false;
   let explainability: AssistantExplainability | undefined;
 
-  if (contextSchemes.length === 0) {
+  if (intent === 'features') {
+    content = featuresByLanguage[languageKey] || featuresByLanguage.en;
+  } else if (contextSchemes.length === 0) {
     // The empty-retrieval short-circuit: the model is not called at all, so
     // there is no way for this turn to end in an invented answer.
     noMatch = true;
@@ -259,7 +330,8 @@ export async function handleAssistantMessage(
       language,
       userMessage: message,
       assistantContent: content,
-      sourceSchemeIds
+      sourceSchemeIds,
+      noMatch
     });
   }
 
@@ -275,15 +347,17 @@ async function persistTurn(opts: {
   userMessage: string;
   assistantContent: string;
   sourceSchemeIds: string[];
+  noMatch: boolean;
 }): Promise<string> {
-  const { userId, conversationId, language, userMessage, assistantContent, sourceSchemeIds } = opts;
+  const { userId, conversationId, language, userMessage, assistantContent, sourceSchemeIds, noMatch } = opts;
 
   const userMsg: ConversationMessage = { role: 'user', content: userMessage, timestamp: new Date() };
   const assistantMsg: ConversationMessage = {
     role: 'assistant',
     content: assistantContent,
     timestamp: new Date(),
-    sourceSchemeIds
+    sourceSchemeIds,
+    noMatch
   };
 
   if (conversationId && OBJECT_ID_RE.test(conversationId)) {

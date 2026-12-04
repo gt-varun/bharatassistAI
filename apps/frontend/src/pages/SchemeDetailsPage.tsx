@@ -49,7 +49,7 @@ const PendingSection: React.FC<{ title: string; body: string }> = ({ title, body
 );
 
 export const SchemeDetailsPage: React.FC = () => {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const { idOrSlug = '' } = useParams();
   const { isSaved, toggle } = useSavedSchemes();
 
@@ -92,15 +92,52 @@ export const SchemeDetailsPage: React.FC = () => {
    * hook: calling it further down would change how many hooks this
    * component runs between renders.
    */
-  const { texts: prose } = useLiveTranslation(
-    [
-      scheme?.fullDescription || scheme?.shortDescription || '',
-      scheme?.benefitSummary || '',
-      scheme?.eligibilitySummaryPlain || ''
-    ],
+  const storedTranslation = scheme?.translations?.[i18n.language];
+  const hasStoredName = storedTranslation?.verified === true && Boolean(storedTranslation.name);
+  const hasStoredDescription =
+    storedTranslation?.verified === true && Boolean(storedTranslation.shortDescription);
+  const hasStoredEligibility =
+    storedTranslation?.verified === true && Boolean(storedTranslation.eligibilitySummaryPlain);
+  const detailProseSources = [
+    hasStoredName ? '' : scheme?.name || '',
+    hasStoredDescription ? '' : scheme?.fullDescription || scheme?.shortDescription || '',
+    scheme?.benefitSummary || '',
+    hasStoredEligibility ? '' : scheme?.eligibilitySummaryPlain || ''
+  ];
+  const supportingSources = React.useMemo(() => {
+    if (!scheme) return [];
+    const fieldText = (fields: any[] = []) => fields.flatMap((field) => [field.fieldName, field.instructions]);
+    return [
+      scheme.department,
+      scheme.state || '',
+      ...(scheme.eligibilityRules?.state || []),
+      ...(scheme.eligibilityRules?.occupationCategory || []),
+      scheme.eligibilityRules?.genderRestriction || '',
+      ...(scheme.requiredDocuments || []).flatMap((doc) => [doc.label, doc.howToObtain || '']),
+      ...fieldText(scheme.applicationFields || []),
+      ...(scheme.commonMistakes || []),
+      guidanceData?.notes || '',
+      ...fieldText(guidanceData?.fieldByFieldGuidance || []),
+      ...(guidanceData?.commonMistakes || []),
+      ...(similarSchemes || []).flatMap((similar) => [
+        similar.name,
+        similar.shortDescription || '',
+        similar.benefitSummary || ''
+      ])
+    ].filter(Boolean);
+  }, [scheme, guidanceData, similarSchemes]);
+  const { texts: localizedContent, isMachineTranslated } = useLiveTranslation(
+    [...detailProseSources, ...supportingSources],
     { context: 'A government scheme record shown to a citizen', enabled: Boolean(scheme) }
   );
-  const [description, benefitSummary, eligibilityPlain] = prose;
+  const [localizedName, translatedDescription, benefitSummary, eligibilityPlain] = localizedContent;
+  const description = hasStoredDescription ? storedTranslation.shortDescription : translatedDescription;
+  const translatedSupporting = localizedContent.slice(detailProseSources.length);
+  const localizeRecordText = (source?: string | null) => {
+    if (!source) return '';
+    const index = supportingSources.indexOf(source);
+    return index >= 0 ? translatedSupporting[index] || source : source;
+  };
 
   if (isLoading) {
     return (
@@ -145,6 +182,15 @@ export const SchemeDetailsPage: React.FC = () => {
         {t('schemeDetails.backToSearch')}
       </Link>
 
+      {scheme.dataReviewStatus === 'needs_review' && (
+        <p
+          role="note"
+          className="mt-5 rounded-lg border border-rule-strong bg-surface-sunk px-4 py-3 text-[0.875rem] leading-relaxed text-ink-2"
+        >
+          {t('publicSite.reviewNotice')}
+        </p>
+      )}
+
       {/*
         Three grid children, explicitly placed.
 
@@ -165,12 +211,12 @@ export const SchemeDetailsPage: React.FC = () => {
           </div>
 
           <h1 className="mt-4 text-balance font-display text-[2rem] font-semibold leading-[1.12] tracking-[-0.025em] text-ink">
-            {scheme.name}
+            {localizedName || scheme.name}
           </h1>
 
           <p className="mt-3 flex items-center gap-2 text-[0.9375rem] text-ink-2">
             <Building2 className="h-4 w-4 shrink-0 text-ink-3" strokeWidth={1.7} />
-            {scheme.department}
+            {localizeRecordText(scheme.department)}
           </p>
 
           {/* The answer most people came for */}
@@ -179,7 +225,7 @@ export const SchemeDetailsPage: React.FC = () => {
               <p className="register text-sanction">{t('record.youReceive')}</p>
               {/* The one line most citizens came for — readable, or hearable. */}
               <SpeakButton
-                text={`${scheme.name}. ${benefitSummary || t(benefitLabelKey(scheme.benefitType))}`}
+                text={`${localizedName || scheme.name}. ${benefitSummary || t(benefitLabelKey(scheme.benefitType))}`}
               />
             </div>
             <p className="mt-1.5 font-display text-xl font-semibold leading-snug text-sanction-deep">
@@ -189,11 +235,14 @@ export const SchemeDetailsPage: React.FC = () => {
               <p className="mt-3 flex items-center gap-2 text-[0.875rem] text-sanction-deep/80">
                 <CalendarClock className="h-4 w-4 shrink-0" strokeWidth={1.7} />
                 {left !== null && left >= 0
-                  ? `Applications close ${formatDate(scheme.deadline)} — ${left} day${left === 1 ? '' : 's'} left`
-                  : `Closed on ${formatDate(scheme.deadline)}`}
+                  ? t('schemeDetails.applicationCloses', { date: formatDate(scheme.deadline, i18n.language), count: left })
+                  : t('schemeDetails.closedOn', { date: formatDate(scheme.deadline, i18n.language) })}
               </p>
             )}
           </div>
+          {isMachineTranslated && (
+            <p className="mt-3 text-[0.75rem] text-ink-3">{t('record.machineTranslationNote')}</p>
+          )}
         </div>
 
         {/* ---------------- The record, in detail ---------------- */}
@@ -213,25 +262,23 @@ export const SchemeDetailsPage: React.FC = () => {
               </p>
 
               <dl className="mt-8 divide-y divide-rule border-y border-rule">
-                <Field label={t('schemeDetails.issuedBy')}>{scheme.department}</Field>
+                <Field label={t('schemeDetails.issuedBy')}>{localizeRecordText(scheme.department)}</Field>
                 <Field label={t('schemeDetails.government')}>
-                  {scheme.level === 'central' ? 'Central' : `State — ${scheme.state}`}
+                  {scheme.level === 'central'
+                    ? t('record.central')
+                    : t('schemeDetails.stateValue', { state: localizeRecordText(scheme.state) })}
                 </Field>
                 <Field label={t('search.segment')}>
                   {scheme.targetSegments?.length
                     ? scheme.targetSegments.map((s) => t(segmentLabelKey(s))).join(', ')
-                    : 'Open to all citizens'}
+                    : t('schemeDetails.openToAllCitizens')}
                 </Field>
                 <Field label={t('compare.benefitType')}>{t(benefitLabelKey(scheme.benefitType))}</Field>
                 <Field label={t('schemeDetails.howToApply')}>
-                  {scheme.applicationMode === 'both'
-                    ? 'Online or in person'
-                    : scheme.applicationMode === 'online'
-                      ? 'Online only'
-                      : 'In person only'}
+                  {t(`schemeDetails.applicationMode.${scheme.applicationMode}`)}
                 </Field>
                 <Field label={t('compare.deadline')}>
-                  {scheme.deadline ? formatDate(scheme.deadline) : 'No closing date — open all year'}
+                  {scheme.deadline ? formatDate(scheme.deadline, i18n.language) : t('record.openAllYear')}
                 </Field>
                 <Field label={t('schemeDetails.source')}>
                   <span className="font-mono text-[0.875rem]">{scheme.sourceRef || '—'}</span>
@@ -247,34 +294,37 @@ export const SchemeDetailsPage: React.FC = () => {
                 </p>
               ) : (
                 <p className="text-[1rem] leading-[1.7] text-ink-2">
-                  The plain-language summary for this scheme has not been written yet. The
-                  conditions recorded on the official notification are listed below.
+                  {t('schemeDetails.summaryPending')}
                 </p>
               )}
 
               <dl className="mt-8 divide-y divide-rule border-y border-rule">
                 {rules.state?.length ? (
-                  <Field label={t('schemeDetails.mustLiveIn')}>{rules.state.join(', ')}</Field>
+                  <Field label={t('schemeDetails.mustLiveIn')}>
+                    {rules.state.map((state: string) => localizeRecordText(state)).join(', ')}
+                  </Field>
                 ) : null}
                 {(rules.ageMin || rules.ageMax) && (
                   <Field label={t('profile.age')}>
                     {rules.ageMin && rules.ageMax
-                      ? `Between ${rules.ageMin} and ${rules.ageMax} years`
+                      ? t('schemeDetails.ageRange', { min: rules.ageMin, max: rules.ageMax })
                       : rules.ageMin
-                        ? `${rules.ageMin} years or older`
-                        : `Up to ${rules.ageMax} years`}
+                        ? t('schemeDetails.ageMin', { min: rules.ageMin })
+                        : t('schemeDetails.ageMax', { max: rules.ageMax })}
                   </Field>
                 )}
                 {rules.incomeMax ? (
                   <Field label={t('search.income')}>
-                    Up to ₹{Number(rules.incomeMax).toLocaleString('en-IN')} a year
+                    {t('schemeDetails.incomeMax', { amount: Number(rules.incomeMax).toLocaleString(`${i18n.language}-IN`) })}
                   </Field>
                 ) : null}
                 {rules.genderRestriction ? (
-                  <Field label={t('profile.gender')}>{rules.genderRestriction}</Field>
+                  <Field label={t('profile.gender')}>{localizeRecordText(rules.genderRestriction)}</Field>
                 ) : null}
                 {rules.occupationCategory?.length ? (
-                  <Field label={t('profile.occupation')}>{rules.occupationCategory.join(', ')}</Field>
+                  <Field label={t('profile.occupation')}>
+                    {rules.occupationCategory.map((occupation: string) => localizeRecordText(occupation)).join(', ')}
+                  </Field>
                 ) : null}
                 {rules.categoryRestriction?.length ? (
                   <Field label={t('profile.category')}>{rules.categoryRestriction.join(', ')}</Field>
@@ -300,15 +350,14 @@ export const SchemeDetailsPage: React.FC = () => {
               {scheme.requiredDocuments?.length ? (
                 <>
                   <p className="text-[0.9375rem] leading-relaxed text-ink-2">
-                    Everything the official application asks for. Anything you do not have yet
-                    carries a note on where to obtain it.
+                    {t('schemeDetails.documentsIntro')}
                   </p>
                   <ul className="mt-6 divide-y divide-rule border-y border-rule">
                     {scheme.requiredDocuments.map((doc) => (
                       <li key={doc.label} className="py-4">
                         <div className="flex flex-wrap items-baseline gap-2">
                           <span className="font-display text-[0.9375rem] font-semibold text-ink">
-                            {doc.label}
+                            {localizeRecordText(doc.label)}
                           </span>
                           <span
                             className={
@@ -317,12 +366,12 @@ export const SchemeDetailsPage: React.FC = () => {
                                 : 'register text-ink-3'
                             }
                           >
-                            {doc.mandatory ? 'Required' : 'If applicable'}
+                            {doc.mandatory ? t('checklist.required') : t('checklist.ifApplicable')}
                           </span>
                         </div>
                         {doc.howToObtain && (
                           <p className="mt-1.5 text-[0.875rem] leading-relaxed text-ink-2">
-                            {doc.howToObtain}
+                            {localizeRecordText(doc.howToObtain)}
                           </p>
                         )}
                       </li>
@@ -332,7 +381,7 @@ export const SchemeDetailsPage: React.FC = () => {
               ) : (
                 <PendingSection
                   title={t('schemeDetails.noDocs')}
-                  body="This scheme's notification has not been parsed for its document requirements. The official portal lists them in the meantime."
+                  body={t('schemeDetails.documentsPending')}
                 />
               )}
             </TabsContent>
@@ -351,8 +400,8 @@ export const SchemeDetailsPage: React.FC = () => {
                   <p className="register uppercase text-xs font-bold">{t('schemeDetails.readiness')}</p>
                   <h4 className="font-display text-[1rem] font-bold mt-1">
                     {guidanceData.readyToApply
-                      ? 'Ready to Apply — Form guidance and official portal verified'
-                      : guidanceData.notes || 'Application portal unverified or guidance incomplete'}
+                      ? t('schemeDetails.readyToApply')
+                      : localizeRecordText(guidanceData.notes) || t('schemeDetails.guidanceUnverified')}
                   </h4>
                 </div>
               )}
@@ -372,19 +421,19 @@ export const SchemeDetailsPage: React.FC = () => {
                         <div className="min-w-0 flex-1">
                           <div className="flex flex-wrap items-center gap-2">
                             <p className="font-display text-[0.9375rem] font-semibold text-ink">
-                              {field.fieldName}
+                              {localizeRecordText(field.fieldName)}
                             </p>
                             {!field.mandatory && (
                               <span className="register text-ink-3">{t('schemeDetails.optionalField')}</span>
                             )}
                             {field.prefilledValue && (
                               <span className="register-strong text-micro bg-sanction-tint text-sanction px-2 py-0.5 rounded">
-                                Known from profile ({String(field.prefilledValue)})
+                                {t('schemeDetails.knownFromProfile', { value: String(field.prefilledValue) })}
                               </span>
                             )}
                           </div>
                           <p className="mt-1 text-[0.875rem] leading-relaxed text-ink-2">
-                            {field.instructions}
+                            {localizeRecordText(field.instructions)}
                           </p>
                         </div>
                       </li>
@@ -394,7 +443,7 @@ export const SchemeDetailsPage: React.FC = () => {
               ) : (
                 <PendingSection
                   title={t('schemeDetails.noWalkthrough')}
-                  body="The application guidance for this scheme is still being written. The official portal below is the place to apply."
+                  body={t('schemeDetails.guidancePending')}
                 />
               )}
 
@@ -409,7 +458,7 @@ export const SchemeDetailsPage: React.FC = () => {
                     {(guidanceData?.commonMistakes || scheme.commonMistakes || []).map((mistake: string) => (
                       <li key={mistake} className="flex gap-2.5 text-[0.875rem] leading-relaxed text-ink">
                         <span aria-hidden className="mt-2 h-1 w-1 shrink-0 rounded-full bg-ochre" />
-                        {mistake}
+                        {localizeRecordText(mistake)}
                       </li>
                     ))}
                   </ul>
@@ -441,11 +490,11 @@ export const SchemeDetailsPage: React.FC = () => {
               <div className="flex items-center gap-2">
                 <Sparkles className="h-4 w-4 text-sanction" />
                 <h3 className="font-display text-[1.125rem] font-bold text-ink">
-                  {t('schemeDetails.similarHeading') || 'More schemes like this'}
+                  {t('schemeDetails.similarHeading')}
                 </h3>
               </div>
               <p className="mt-1 text-[0.875rem] text-ink-2">
-                {t('schemeDetails.similarDesc') || 'Other schemes with related benefits, target groups, or eligibility criteria.'}
+                {t('schemeDetails.similarDesc')}
               </p>
 
               <div className="mt-4 grid gap-3 sm:grid-cols-2">
@@ -456,22 +505,25 @@ export const SchemeDetailsPage: React.FC = () => {
                   >
                     <div>
                       <div className="flex items-center gap-1.5 text-micro text-ink-3">
+                        <StatusMark scheme={sim} />
                         <span className="font-semibold uppercase tracking-wider text-sanction">
-                          {sim.level === 'central' ? 'Central' : sim.state || 'State'}
+                          {sim.level === 'central'
+                            ? t('record.central')
+                            : localizeRecordText(sim.state) || t('record.state')}
                         </span>
                         <span>•</span>
-                        <span>{sim.benefitType}</span>
+                        <span>{t(benefitLabelKey(sim.benefitType))}</span>
                       </div>
                       <h4 className="mt-1 font-display text-[0.9375rem] font-bold leading-snug text-ink">
                         <Link
                           to={`/schemes/${sim.slug}`}
                           className="hover:text-sanction underline-offset-4 hover:underline"
                         >
-                          {sim.name}
+                          {localizeRecordText(sim.name)}
                         </Link>
                       </h4>
                       <p className="mt-1.5 line-clamp-2 text-[0.8125rem] leading-relaxed text-ink-2">
-                        {sim.benefitSummary || sim.shortDescription}
+                        {localizeRecordText(sim.benefitSummary || sim.shortDescription)}
                       </p>
                     </div>
 
@@ -482,7 +534,7 @@ export const SchemeDetailsPage: React.FC = () => {
                         </Link>
                       </Button>
                       <Button variant="ghost" size="sm" className="h-8 text-xs text-ink-2" asChild>
-                        <Link to={`/schemes/${sim.slug}`}>View</Link>
+                        <Link to={`/schemes/${sim.slug}`}>{t('common.viewDetails')}</Link>
                       </Button>
                     </div>
                   </div>
@@ -519,7 +571,7 @@ export const SchemeDetailsPage: React.FC = () => {
               onClick={() => toggle(scheme.slug)}
             >
               {saved ? <BookmarkCheck className="h-4 w-4" /> : <Bookmark className="h-4 w-4" />}
-              {saved ? 'Saved' : 'Save this scheme'}
+              {saved ? t('common.saved') : t('record.saveAria')}
             </Button>
 
             <div className="grid grid-cols-2 gap-2">
@@ -554,7 +606,11 @@ export const SchemeDetailsPage: React.FC = () => {
                   >
                     <ExternalLink className="mt-0.5 h-4 w-4 shrink-0 text-ink-3" strokeWidth={1.7} />
                     <span className="min-w-0">
-                      <span className="block font-medium text-ink">{t('schemeDetails.officialPortal')}</span>
+                      <span className="block font-medium text-ink">
+                        {scheme.dataReviewStatus === 'needs_review'
+                          ? t('schemeDetails.source')
+                          : t('schemeDetails.officialPortal')}
+                      </span>
                       <span className="block truncate font-mono text-micro text-ink-3">
                         {scheme.officialPortalUrl.replace(/^https?:\/\//, '')}
                       </span>
@@ -563,19 +619,18 @@ export const SchemeDetailsPage: React.FC = () => {
                   </a>
                 ) : (
                   <p className="rounded-md border border-ochre-edge bg-ochre-tint p-3 text-[0.8125rem] leading-relaxed text-ochre">
-                    The portal link on this record is not on a recognised government domain, so we
-                    are not linking to it. Search for the scheme on india.gov.in instead.
+                    {t('schemeDetails.untrustedPortal')}
                   </p>
                 )}
               </div>
             )}
 
             <p className="mt-4 text-[0.8125rem] leading-relaxed text-ink-3">
-              Spotted something that does not match the official notification?{' '}
+              {t('schemeDetails.reportMismatch')}{' '}
               <Link to="/assistant" className="text-sanction underline-offset-4 hover:underline">
                 {t('schemeDetails.tellAssistant')}
               </Link>{' '}
-              and it gets queued for re-checking.
+              {t('schemeDetails.queuedForReview')}
             </p>
           </div>
         </aside>

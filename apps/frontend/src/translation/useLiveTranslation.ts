@@ -14,7 +14,7 @@ import { apiClient } from '../api/client';
  * This asks the API to translate those leftovers on demand. Three things
  * keep it honest:
  *
- *   • English is never sent anywhere — the source language needs no work.
+ *   • When the reader is using English, no translation request is needed.
  *   • Results are cached for the session, so a list of scheme cards costs
  *     one request rather than one per card per render.
  *   • If the server has no translation provider (a normal, supported
@@ -25,8 +25,85 @@ import { apiClient } from '../api/client';
 
 /** `lang␟text` → translated. Module-level so it survives remounts. */
 const cache = new Map<string, string>();
+const pending = new Map<string, Promise<string>>();
+const queued = new Map<
+  string,
+  { language: string; source: string; context?: string; resolve: (text: string) => void }
+>();
+let flushTimer: ReturnType<typeof setTimeout> | undefined;
 
 const cacheKey = (lang: string, text: string) => `${lang}␟text:${text}`;
+
+function queueTranslation(language: string, source: string, context?: string): Promise<string> {
+  const key = cacheKey(language, source);
+  const cached = cache.get(key);
+  if (cached) return Promise.resolve(cached);
+
+  const existing = pending.get(key);
+  if (existing) return existing;
+
+  const promise = new Promise<string>((resolve) => {
+    queued.set(key, { language, source, context, resolve });
+  });
+  pending.set(key, promise);
+
+  if (!flushTimer) {
+    flushTimer = setTimeout(() => {
+      flushTimer = undefined;
+      void flushTranslations();
+    }, 40);
+  }
+
+  return promise;
+}
+
+async function flushTranslations(): Promise<void> {
+  const batch = [...queued.entries()];
+  queued.clear();
+
+  const byLanguage = new Map<string, typeof batch>();
+  for (const item of batch) {
+    const language = item[1].language;
+    const group = byLanguage.get(language) ?? [];
+    group.push(item);
+    byLanguage.set(language, group);
+  }
+
+  await Promise.all(
+    [...byLanguage.entries()].flatMap(([targetLang, items]) => {
+      const chunks: typeof batch[] = [];
+      for (let index = 0; index < items.length; index += 50) {
+        chunks.push(items.slice(index, index + 50));
+      }
+
+      return chunks.map(async (chunk) => {
+        const texts = chunk.map(([, item]) => item.source);
+        try {
+          const response = await apiClient.post('/translate', {
+            texts,
+            targetLang,
+            context: chunk[0]?.[1].context
+          });
+          const results: string[] = response.data?.data?.translations ?? [];
+          chunk.forEach(([key, item], index) => {
+            const translated = results[index];
+            // The server returns source English for failed or rejected
+            // translations. Do not cache that fallback; a later visit may
+            // have a working provider available.
+            if (translated && translated !== item.source) cache.set(key, translated);
+            item.resolve(translated || item.source);
+            pending.delete(key);
+          });
+        } catch {
+          chunk.forEach(([key, item]) => {
+            item.resolve(item.source);
+            pending.delete(key);
+          });
+        }
+      });
+    })
+  );
+}
 
 interface Options {
   /** Where the text appears — providers use it to pick register. */
@@ -49,11 +126,13 @@ export function useLiveTranslation(sources: string[], { context, enabled = true 
   const [prevSignature, setPrevSignature] = useState(signature);
   const [translated, setTranslated] = useState<string[]>(() => resolve(sources));
   const [isTranslating, setIsTranslating] = useState(false);
+  const [isMachineTranslated, setIsMachineTranslated] = useState(false);
   const mounted = useRef(true);
 
   if (prevSignature !== signature) {
     setPrevSignature(signature);
     setTranslated(resolve(sources));
+    setIsMachineTranslated(false);
   }
 
   useEffect(() => {
@@ -68,35 +147,28 @@ export function useLiveTranslation(sources: string[], { context, enabled = true 
 
     if (!enabled || language === 'en' || list.length === 0) {
       setTranslated(list);
+      setIsMachineTranslated(false);
       return;
     }
 
     // Show whatever is cached immediately — usually everything, after the
     // first visit to a page.
     setTranslated(resolve(list));
+    setIsMachineTranslated(list.some((source, index) => source && resolve(list)[index] !== source));
 
-    const missing = [...new Set(list.filter((t) => t && !cache.has(cacheKey(language, t))))];
+    const missing = [...new Set(list.filter((text) => text && !cache.has(cacheKey(language, text))))];
     if (missing.length === 0) return;
 
     let cancelled = false;
     setIsTranslating(true);
 
-    apiClient
-      .post('/translate', { texts: missing, targetLang: language, context })
-      .then((res) => {
-        const results: string[] = res.data?.data?.translations ?? [];
-        missing.forEach((source, i) => {
-          const value = results[i];
-          if (value) cache.set(cacheKey(language, source), value);
-        });
-        if (!cancelled && mounted.current) setTranslated(resolve(list));
-      })
-      .catch(() => {
-        /*
-         * 503 (no provider) or a network failure. The English already on
-         * screen stays — deliberately not cached, so a later visit with a
-         * provider configured will try again.
-         */
+    Promise.all(missing.map((source) => queueTranslation(language, source, context)))
+      .then(() => {
+        if (!cancelled && mounted.current) {
+          const resolved = resolve(list);
+          setTranslated(resolved);
+          setIsMachineTranslated(list.some((source, index) => source && resolved[index] !== source));
+        }
       })
       .finally(() => {
         if (!cancelled && mounted.current) setIsTranslating(false);
@@ -108,7 +180,7 @@ export function useLiveTranslation(sources: string[], { context, enabled = true 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [signature, language, context, enabled]);
 
-  return { texts: translated, isTranslating };
+  return { texts: translated, isTranslating, isMachineTranslated };
 }
 
 /** Single-string convenience over the same cache and request batching. */

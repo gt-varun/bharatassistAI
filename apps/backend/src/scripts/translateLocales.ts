@@ -128,6 +128,7 @@ async function main() {
       'No translation provider configured. Set one of:\n' +
         '  TRANSLATION_PROVIDER=bhashini  BHASHINI_USER_ID=… BHASHINI_API_KEY=…\n' +
         '  TRANSLATION_PROVIDER=gemini    GEMINI_API_KEY=…\n' +
+        '  TRANSLATION_PROVIDER=ollama    OLLAMA_BASE_URL=http://localhost:11434/v1 OLLAMA_MODEL=llama3.1:8b\n' +
         '  TRANSLATION_PROVIDER=indictrans INDICTRANS_URL=http://localhost:8000'
     );
     process.exitCode = 1;

@@ -13,6 +13,7 @@ export type AssistantIntent =
   | 'explain'
   | 'compare'
   | 'application_help'
+  | 'features'
   | 'faq'
   | 'general';
 
@@ -25,6 +26,10 @@ interface IntentPattern {
 // intents (compare, application_help) are checked before the broader
 // recommend/explain buckets so "compare X and Y" doesn't fall into "explain".
 const INTENT_PATTERNS: IntentPattern[] = [
+  {
+    intent: 'features',
+    patterns: [/\bwhat can you do\b/i, /\bhow (?:all|else) can you help\b/i, /\bhow can you help\b/i, /\byour features\b/i, /\bhow does this (?:website|app) help\b/i, /आप क्या कर सकते|कैसे मदद|किस तरह.*मदद|मदद.*कर सकते|क्या-क्या मदद|तुम क्या कर सकते/, /ನೀವು ಏನು ಮಾಡಬಹುದು|ಹೇಗೆ ಸಹಾಯ/, /நீங்கள் என்ன செய்யலாம்|எப்படி உதவ/, /మీరు ఏమి చేయగలరు|ఎలా సహాయం/, /നിങ്ങൾക്ക് എന്ത് ചെയ്യാം|എങ്ങനെ സഹായ/, /तुम्ही काय करू शकता|कशी मदत/, /તમે શું કરી શકો|કેવી રીતે મદદ/, /আপনি কী করতে পারেন|কীভাবে সাহায্য/, /ਤੁਸੀਂ ਕੀ ਕਰ ਸਕਦੇ|ਕਿਵੇਂ ਮਦਦ/, /آپ کیا کر سکتے ہیں|کیسے مدد/]
+  },
   {
     intent: 'compare',
     patterns: [
@@ -43,8 +48,10 @@ const INTENT_PATTERNS: IntentPattern[] = [
       /\bhow to fill\b/i,
       /\bwhat documents? (?:do i need|are required)\b/i,
       /\bapply\b/i,
+      /\bhow (?:do|can) i (?:register|enroll)\b/i,
       /आवेदन/,
-      /दस्तावेज़/
+      /दस्तावेज़|पंजीकरण|कैसे आवेदन/,
+      /ಅರ್ಜಿ ಹೇಗೆ|ನೋಂದಣಿ ಹೇಗೆ|ಅರ್ಜಿ/, /விண்ணப்பிப்பது எப்படி|பதிவு செய்வது எப்படி/, /దరఖాస్తు ఎలా|నమోదు ఎలా/, /എങ്ങനെ അപേക്ഷിക്കാം|രജിസ്റ്റർ ചെയ്യാം/, /अर्ज कसा|नोंदणी कशी/, /અરજી કેવી|નોંધણી કેવી/, /আবেদন কীভাবে|নিবন্ধন কীভাবে/, /ਅਰਜ਼ੀ ਕਿਵੇਂ|ਰਜਿਸਟਰ ਕਿਵੇਂ/, /درخواست کیسے|رجسٹر کیسے/
     ]
   },
   {
@@ -57,8 +64,8 @@ const INTENT_PATTERNS: IntentPattern[] = [
       /\bcan i (?:get|claim|apply for)\b/i,
       /\bsuggest\b/i,
       /\brecommend\b/i,
-      /कौन(?:सी|-सी)? योजना/,
-      /योजना.*सुझाइए/
+      /कौन\s*(?:सी|सी-)?\s*योजन/,
+      /योजन|छात्रवृत्ति|शिष्यवृत्ती|યોજના|શિષ્યવૃત્તિ|প্রকল্প|বৃত্তি|ਯੋਜਨਾ|ਵਜ਼ੀਫ਼ਾ|ಯೋಜನೆ|ವಿದ್ಯಾರ್ಥಿವೇತನ|திட்டம்|உதவித்தொகை|పథకం|స్కాలర్‌షిప్|പദ്ധതി|സ്കോളർഷിപ്പ്|منصوبہ|وظیفہ/
     ]
   },
   {
@@ -100,7 +107,9 @@ export function intentFraming(intent: AssistantIntent): string {
     case 'compare':
       return 'The citizen wants two or more schemes compared. Use only the retrieved schemes, and structure the answer around concrete differences (benefit, eligibility, documents, deadline) rather than a vague preference.';
     case 'application_help':
-      return 'The citizen wants help with the application process or documents. Point them to the specific required documents and application fields in the retrieved context, and mention that the Application Guidance and Document Checklist pages walk through this step by step.';
+      return 'The citizen wants to apply for or register in a scheme. Give ordered, simple steps using only the retrieved application fields and required documents. Include the official portal URL exactly as provided. If the record lacks a step, say so instead of inventing it. Do not claim the application has been submitted.';
+    case 'features':
+      return 'Answer what BharatAssist can do for the citizen. Describe only the supported features in plain language and in the requested language.';
     case 'faq':
       return 'Answer the general question using only the retrieved context.';
     default:

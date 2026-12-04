@@ -15,7 +15,7 @@ const ALLOWED_STATUSES = new Set(['have', 'missing', 'required', 'pending', 'com
 /**
  * GET /api/checklist/:schemeId
  * Returns personalized document checklist for a scheme.
- * Preserves existing user progress if authenticated and updates MongoDB persistence.
+ * Preserves existing user progress if authenticated and updates PostgreSQL persistence.
  */
 router.get(
   '/:schemeId',
@@ -171,7 +171,7 @@ router.patch(
       let currentItems: Array<{ label: string; status: string; howToObtain: string }> = [];
 
       if (existingChecklist && Array.isArray(existingChecklist.items) && existingChecklist.items.length > 0) {
-        currentItems = existingChecklist.items.map((i) => ({
+        currentItems = existingChecklist.items.map((i: { label: string; status: string; howToObtain: string }) => ({
           label: i.label,
           status: i.status,
           howToObtain: i.howToObtain
@@ -204,7 +204,7 @@ router.patch(
         };
       });
 
-      // Map items for MongoDB schema enum storage
+      // Map items for PostgreSQL JSONB enum storage
       const dbItems = updatedItems.map((item) => ({
         label: item.label,
         status:
@@ -239,3 +239,4 @@ router.patch(
 );
 
 export default router;
+

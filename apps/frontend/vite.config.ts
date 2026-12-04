@@ -11,7 +11,10 @@ export default defineConfig({
   },
   server: {
     port: 5173,
-    host: true
+    host: true,
+    // Vite 5 blocks arbitrary Host headers by default; allow ngrok tunnels.
+    allowedHosts: ['.ngrok-free.app', '.ngrok-free.dev', '.ngrok.io'],
+    proxy: { '/api': { target: 'http://127.0.0.1:5000', changeOrigin: true } }
   },
   build: {
     rollupOptions: {

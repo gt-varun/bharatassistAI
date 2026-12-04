@@ -1,6 +1,6 @@
 import { Router, raw } from 'express';
 import rateLimit from 'express-rate-limit';
-import { authenticate, AuthRequest } from '../../middlewares/auth.js';
+import { optionalAuth, AuthRequest } from '../../middlewares/auth.js';
 import {
   isTranscriptionConfigured,
   transcribeAudio,
@@ -15,9 +15,9 @@ const router = Router();
  * Speech recognition for devices that cannot do it themselves.
  *
  * Every request is a paid call to a provider and carries a recording of
- * someone's voice, so this route is deliberately narrow: signed in, rate
- * limited, size capped, and it stores nothing. The audio exists only for the
- * duration of the request.
+ * someone's voice. The route is available before sign-in for voice-first
+ * OTP onboarding, with a strict anonymous IP limit, a size cap, and no
+ * persistence. Audio exists only for the duration of the request.
  */
 
 /** Roughly a minute of Opus. A question to the assistant is far shorter. */
@@ -25,7 +25,9 @@ const MAX_AUDIO_BYTES = 6 * 1024 * 1024;
 
 const voiceRateLimiter = rateLimit({
   windowMs: 5 * 60 * 1000,
-  max: 60, // a real user speaks a handful of times, not sixty
+  // Anonymous use is needed for voice-first sign-up. Keep that paid path
+  // tightly bounded by IP; signed-in users get room for an onboarding story.
+  max: (req) => ((req as AuthRequest).user ? 60 : 8),
   standardHeaders: true,
   legacyHeaders: false,
   message: {
@@ -41,13 +43,13 @@ const voiceRateLimiter = rateLimit({
  * key shows no dead button. Cheap, and it means the answer lives in one
  * place instead of being inferred from a failed recording.
  */
-router.get('/capabilities', authenticate, (_req, res) =>
+router.get('/capabilities', optionalAuth, (_req, res) =>
   sendSuccess(res, { transcription: isTranscriptionConfigured() })
 );
 
 router.post(
   '/transcribe',
-  authenticate,
+  optionalAuth,
   voiceRateLimiter,
   // The body is audio, not JSON. Accepting the raw bytes avoids the ~33%
   // that base64 would add to every upload on a rural connection.

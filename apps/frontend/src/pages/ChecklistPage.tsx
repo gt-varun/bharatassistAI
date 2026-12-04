@@ -14,6 +14,7 @@ import { useSchemeRecords } from '../hooks/useSchemeRecords';
 import { isNative } from '../native/platform';
 import { printOrShare } from '../native/files';
 import { cn } from '../lib/utils';
+import { useLiveTranslation } from '../translation';
 
 export interface ChecklistItemData {
   label: string;
@@ -50,6 +51,23 @@ export const ChecklistPage: React.FC = () => {
     },
     enabled: Boolean(slug)
   });
+
+  const checklistSources = React.useMemo(() => {
+    if (!checklistData) return [];
+    return [
+      checklistData.schemeName,
+      ...checklistData.items.flatMap((item) => [item.label, item.howToObtain || ''])
+    ].filter(Boolean);
+  }, [checklistData]);
+  const { texts: translatedChecklist } = useLiveTranslation(checklistSources, {
+    context: 'A required-document checklist for a government scheme',
+    enabled: Boolean(checklistData)
+  });
+  const localizeChecklistText = (source?: string | null) => {
+    if (!source) return '';
+    const index = checklistSources.indexOf(source);
+    return index >= 0 ? translatedChecklist[index] || source : source;
+  };
 
   // Patch Checklist API Mutation
   const updateChecklistMutation = useMutation<
@@ -117,7 +135,7 @@ export const ChecklistPage: React.FC = () => {
                           {s.name}
                         </span>
                         <span className="register block text-ink-3">
-                          {s.requiredDocuments?.length ?? 0} documents recorded
+                          {t('checklist.documentsRecorded', { count: s.requiredDocuments?.length ?? 0 })}
                         </span>
                       </span>
                       <ListChecks className="h-4 w-4 shrink-0 text-ink-3" />
@@ -179,15 +197,15 @@ export const ChecklistPage: React.FC = () => {
     const lines = items.map((item) => {
       const done = item.status === 'have' || item.status === 'completed';
       const mark = done ? '[x]' : '[ ]';
-      const need = item.mandatory ? 'Required' : 'Optional';
-      return `${mark} ${item.label} — ${need}`;
+      const need = item.mandatory ? t('checklist.required') : t('checklist.optional');
+      return `${mark} ${localizeChecklistText(item.label)} — ${need}`;
     });
 
     void printOrShare({
       title: checklistData.schemeName,
       text: [
-        checklistData.schemeName,
-        `${haveCount} of ${items.length} documents ready`,
+        localizeChecklistText(checklistData.schemeName),
+        t('checklist.readyCount', { ready: haveCount, total: items.length }),
         '',
         ...lines
       ].join('\n')
@@ -202,15 +220,15 @@ export const ChecklistPage: React.FC = () => {
         className="no-print mb-6 inline-flex items-center gap-1.5 text-[0.875rem] text-ink-2 hover:text-ink"
       >
         <ArrowLeft className="h-4 w-4" />
-        Back to {checklistData.schemeName}
+        {t('checklist.backToSchemeNamed', { scheme: localizeChecklistText(checklistData.schemeName) })}
       </Link>
 
       <PageHeader
         eyebrow={t('checklist.eyebrow')}
-        title={checklistData.schemeName}
+        title={localizeChecklistText(checklistData.schemeName)}
         description={
           items.length
-            ? `${haveCount} of ${items.length} documents ready. Tick each one off as you collect it.`
+            ? t('checklist.readyDescription', { ready: haveCount, total: items.length })
             : undefined
         }
         actions={
@@ -251,7 +269,7 @@ export const ChecklistPage: React.FC = () => {
               />
             </div>
             <span className="register-strong shrink-0">
-              {haveCount}/{items.length} Ready
+              {t('checklist.readyCount', { ready: haveCount, total: items.length })}
             </span>
           </div>
 
@@ -281,7 +299,7 @@ export const ChecklistPage: React.FC = () => {
                           isDone ? 'text-ink-3 line-through' : 'text-ink'
                         )}
                       >
-                        {item.label}
+                        {localizeChecklistText(item.label)}
                       </span>
                       <span
                         className={cn(
@@ -295,16 +313,16 @@ export const ChecklistPage: React.FC = () => {
                       >
                         {isNotApplicable
                           ? item.status === 'not_applicable'
-                            ? 'Not Applicable'
-                            : 'Not Required'
+                            ? t('checklist.notApplicable')
+                            : t('checklist.notRequired')
                           : item.mandatory
-                            ? 'Required'
-                            : 'Optional'}
+                            ? t('checklist.required')
+                            : t('checklist.optional')}
                       </span>
                     </span>
                     {item.howToObtain && !isDone && (
                       <span className="mt-1 block text-[0.875rem] leading-relaxed text-ink-2">
-                        {item.howToObtain}
+                        {localizeChecklistText(item.howToObtain)}
                       </span>
                     )}
                   </label>
@@ -318,10 +336,10 @@ export const ChecklistPage: React.FC = () => {
             <div className="mt-8 rounded-lg border border-sanction-edge bg-sanction-tint p-5">
               <p className="flex items-center gap-2 font-display text-[1rem] font-semibold text-sanction-deep">
                 <CheckCircle2 className="h-5 w-5 text-sanction" />
-                You have collected all required documents
+                {t('checklist.allCollected')}
               </p>
               <p className="mt-1 text-[0.875rem] text-sanction-deep/80">
-                You can now proceed to apply on the official government portal.
+                {t('checklist.allCollectedDesc')}
               </p>
               <Button className="no-print mt-4" asChild>
                 <Link to={`/schemes/${slug}`}>{t('checklist.backToScheme')}</Link>
@@ -330,7 +348,7 @@ export const ChecklistPage: React.FC = () => {
           ) : (
             <p className="mt-8 flex items-center gap-2 text-[0.875rem] text-ink-2">
               <AlertCircle className="h-4 w-4 text-ochre shrink-0" />
-              {missingItems.length} document{missingItems.length > 1 ? 's' : ''} still missing. Tick each one off as you collect it.
+              {t('checklist.missingCount', { count: missingItems.length })}
             </p>
           )}
         </>

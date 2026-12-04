@@ -3,6 +3,7 @@ dist
 .env
 .env.local
 .env.*.local
+apps/backend/.pg-bootstrap-password
 *.log
 coverage
 .DS_Store

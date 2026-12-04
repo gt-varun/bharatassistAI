@@ -1,20 +1,20 @@
 import React from 'react';
 import { Link, useNavigate } from 'react-router-dom';
+import { useTranslation } from 'react-i18next';
 import { Button } from '../ui/button';
 import { LanguageSelector } from '../ui/LanguageSelector';
-import { useAuth } from '../../auth/AuthContext';
 
 /** Sections of the landing page itself — see LandingPage's section ids. */
 const SECTIONS = [
-  { href: '#who', label: 'Who it is for' },
-  { href: '#benefits', label: 'What you get' },
-  { href: '#how', label: 'How it works' },
-  { href: '#languages', label: 'Languages' },
-  { href: '#questions', label: 'Questions' }
+  { href: '#who', key: 'who' },
+  { href: '#benefits', key: 'benefits' },
+  { href: '#how', key: 'how' },
+  { href: '#languages', key: 'languages' },
+  { href: '#questions', key: 'questions' }
 ];
 
 export const PublicHeader: React.FC = () => {
-  const { isAuthenticated } = useAuth();
+  const { t } = useTranslation();
   const navigate = useNavigate();
 
   return (
@@ -28,7 +28,7 @@ export const PublicHeader: React.FC = () => {
             <span className="block font-display text-[0.9375rem] font-semibold leading-tight text-ink">
               BharatAssist AI
             </span>
-            <span className="register block">Scheme register</span>
+            <span className="register block">{t('common.registerSub')}</span>
           </span>
         </Link>
 
@@ -40,29 +40,23 @@ export const PublicHeader: React.FC = () => {
             900px, so on a 768–820px tablet they were overflowing the bar and
             pushing the page sideways. The same links stay in the footer at
             every width, so nothing becomes unreachable. */}
-        <nav className="ml-6 hidden items-center gap-1 lg:flex" aria-label="Primary">
+        <nav className="ml-6 hidden items-center gap-1 lg:flex" aria-label={t('nav.primary')}>
           {SECTIONS.map((section) => (
             <a
               key={section.href}
               href={section.href}
               className="rounded px-3 py-1.5 text-[0.875rem] font-medium text-ink-2 transition-colors hover:bg-rule-soft hover:text-ink"
             >
-              {section.label}
+              {t(`publicSite.${section.key}`)}
             </a>
           ))}
         </nav>
 
         <div className="ml-auto flex items-center gap-2">
           <LanguageSelector className="w-auto xs:w-[8.5rem] sm:w-[10rem]" />
-          {isAuthenticated ? (
-            <Button size="sm" onClick={() => navigate('/dashboard')}>
-              Open my schemes
-            </Button>
-          ) : (
-            <Button size="sm" onClick={() => navigate('/login')}>
-              Sign in
-            </Button>
-          )}
+          <Button size="sm" onClick={() => navigate('/search')}>
+            {t('common.findSchemes')}
+          </Button>
         </div>
       </div>
     </header>

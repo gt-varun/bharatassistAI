@@ -29,7 +29,7 @@ Companion to `prd.md`, `repo-setup.md`, `development.md`, and `scheme-database.m
 | Runtime | Node.js LTS (20.x) | |
 | Framework | Express.js | |
 | Language | TypeScript | Strict mode enabled |
-| ODM | Mongoose | Schemas match `scheme-database.md` field-for-field |
+| Data access | `pg` with PostgreSQL JSONB tables | One SQL table per domain collection; JSONB holds nested scheme, profile, and conversation values |
 | Validation | Zod | Request validation at the route boundary, shared schemas reused between frontend (React Hook Form) and backend where practical |
 | Auth | jsonwebtoken (JWT) + bcrypt (password hashing) | Access token 15 min, rotating refresh token per `person-4-identity-platform.md` §3.2 |
 | OTP delivery | MSG91 or Twilio Verify (pick one at foundation setup, whichever has better India SMS deliverability/pricing at the time) | Abstracted behind a single `services/otp` module so the provider can be swapped without touching route code |
@@ -42,8 +42,8 @@ Companion to `prd.md`, `repo-setup.md`, `development.md`, and `scheme-database.m
 
 | Concern | Choice | Notes |
 |---|---|---|
-| Primary database | MongoDB Atlas | Collections and indexes exactly as defined in `scheme-database.md` |
-| Semantic search | Atlas Vector Search | Vector index on the `schemes` embeddings companion collection, used by both Smart Search (Person 1) and the AI Assistant (Person 3) — one shared index, not two |
+| Primary database | PostgreSQL 18 | Local development uses the native server; Docker is optional |
+| Semantic search | PostgreSQL-backed embeddings + in-process cosine scoring | Embeddings are stored in `schemeEmbeddings`; the bounded catalogue is scored by the API |
 | Embeddings model | Gemini embedding model (`text-embedding-004` or current equivalent at build time — verify against Gemini API docs, since model names version over time) | Called through the same `services/ai` layer as the Gemini chat wrapper |
 
 ## 4. Storage
@@ -56,11 +56,11 @@ Companion to `prd.md`, `repo-setup.md`, `development.md`, and `scheme-database.m
 
 | Concern | Choice | Notes |
 |---|---|---|
-| LLM (chat) | Groq (`llama-3.3-70b-versatile`), Gemini as fallback | All calls routed through the single `services/ai/geminiClient` wrapper (foundation setup, kept its original filename) — no other module calls a model provider directly. Groq is tried first when `GROQ_API_KEY` is set; falls back to Gemini, then to a labelled offline response, never to an unhandled failure. |
+| LLM (chat) | Ollama (optional local model), Groq (`llama-3.3-70b-versatile`), Gemini | All calls route through `services/ai/geminiClient`; no other module calls a chat model directly. When `OLLAMA_BASE_URL` is configured it is tried first, then Groq, Gemini, and a labelled offline response. |
 | Embeddings | Gemini embedding model (`text-embedding-004`) | Groq has no embeddings endpoint, so semantic search stays on Gemini regardless of which provider is answering chat |
-| Grounding pattern | Retrieval-Augmented Generation (RAG) against MongoDB Atlas Vector Search | Per `prd.md` §9 — the AI never answers without retrieved context |
+| Grounding pattern | Retrieval-Augmented Generation (RAG) against PostgreSQL-backed scheme records and embeddings | Per `prd.md` §9 — scheme answers use retrieved records and official source links |
 | Document parsing | `pdf-parse` | Added for the Knowledge Update System's "Extract" step (`prd.md` §17.6) — gazette/circular notifications are frequently published as PDFs, not HTML. HTML sources are parsed with a small in-house tag-stripper rather than a new dependency, since the need is plain-text extraction, not DOM manipulation. |
-| Bulk translation | Pluggable `services/translation/` — Bhashini, Groq, Gemini, or a local IndicTrans2 server, selected via `TRANSLATION_PROVIDER` (auto-detects in that order if unset) | Fills UI locale files (`pnpm translate:ui`) and scheme content (`pnpm translate:schemes`) against the same `TranslationProvider` interface — every provider is interchangeable, and every result is written `verified: false` until a human confirms it (`docs/rules.md` #19). See `docs/translation.md`. |
+| Bulk translation | Pluggable `services/translation/` — local Ollama, Bhashini, Groq, Gemini, or a local IndicTrans2 server, selected via `TRANSLATION_PROVIDER` (auto-detects in that order if unset) | Fills UI locale files (`pnpm translate:ui`) and scheme content (`pnpm translate:schemes`) against the same `TranslationProvider` interface — every provider is interchangeable, and every result is written `verified: false` until a human confirms it (`docs/rules.md` #19). See `docs/translation.md`. |
 
 ## 6. Hosting & Deployment
 

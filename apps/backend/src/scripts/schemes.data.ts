@@ -1,13 +1,14 @@
 /**
- * The real scheme corpus.
+ * The scheme corpus: curated records plus a sourced discovery supplement.
  *
- * Every record here is an actual central or state government scheme. Values
- * are taken from the scheme's own guidelines or official portal, which is
- * what `sourceRef` points at — we deliberately do not invent gazette numbers.
+ * The curated records point at scheme guidelines or official portals. The
+ * myScheme supplement points at that official government catalogue and is
+ * marked `dataReviewStatus: needs_review`; it is searchable but never treated
+ * as a verified eligibility rule source until checked against primary sources.
  *
  * Coverage is deliberate rather than incidental: all eight target segments,
  * all five benefit types, both levels, and ten states, so that search
- * relevance, filters and ranking are exercised against real-world messiness
+ * relevance and filters are exercised against real-world messiness
  * (see docs/person-1-discovery-content.md §1 and §4).
  *
  * `extractionConfidence` reflects how mechanically the fields map onto the
@@ -64,7 +65,22 @@ const LAND: Doc = {
   mandatory: true
 };
 
-export const realSchemes = [
+import { mySchemeSupplement } from './mySchemeSupplement.data.js';
+import {
+  reviewedAiCTEScholarships,
+  newReviewedAiCTEScholarships
+} from './reviewAiCTEScholarships.data.js';
+import { reviewedPMKMY } from './reviewPMKMY.data.js';
+import { reviewedIGNOAPS } from './reviewIGNOAPS.data.js';
+import { reviewedNSPG } from './reviewNSPG.data.js';
+import { reviewedICARNTSUG, reviewedICARNTS_PG } from './reviewICARNTS.data.js';
+import { reviewedCAGInternship } from './reviewCAGInternship.data.js';
+import { reviewedCBSESingleGirl } from './reviewCBSESingleGirl.data.js';
+import { reviewedPMAYUrban } from './reviewPMAYUrban.data.js';
+import { reviewedNATS } from './reviewNATS.data.js';
+import { reviewedPMAYG } from './reviewPMAYG.data.js';
+
+const curatedSchemes = [
   // ------------------------------------------------------------------
   // CENTRAL — farmers
   // ------------------------------------------------------------------
@@ -820,26 +836,28 @@ export const realSchemes = [
     level: 'central',
     state: null,
     shortDescription:
-      'Bank loan from ₹10 lakh to ₹1 crore for SC, ST and women entrepreneurs setting up a new enterprise.',
+      'Closed to new applications after 31 March 2025. Historical scheme details are shown for reference.',
     fullDescription:
-      'Stand-Up India requires every scheduled commercial bank branch to facilitate a loan between ₹10 lakh and ₹1 crore to at least one Scheduled Caste or Scheduled Tribe borrower and at least one woman borrower, for setting up a greenfield enterprise in manufacturing, services, trading or an agriculture-allied activity. The loan is repayable over seven years with a moratorium of up to 18 months.',
-    targetSegments: ['msme', 'women', 'jobseeker'],
+      'Stand-Up India ended for new lending on 31 March 2025. The former scheme offered bank loans for greenfield enterprises. The eligibility and benefit details below describe the former scheme only and do not mean applications are open. Check the Department of Financial Services for current notices.',
+    targetSegments: ['msme', 'women', 'general'],
     benefitType: 'loan',
-    benefitSummary: '₹10 lakh to ₹1 crore composite loan, repayable over 7 years.',
+    benefitSummary: 'Historical terms only: ₹10 lakh to ₹1 crore composite loan, repayable over 7 years. Closed to new lending after 31 March 2025.',
     eligibilityRules: {
       state: [],
       ageMin: 18,
       ageMax: null,
       incomeMax: null,
-      occupationCategory: ['self_employed', 'msme'],
+      occupationCategory: [],
       genderRestriction: null,
-      categoryRestriction: ['SC', 'ST'],
+      categoryRestriction: [],
       additionalConditions: [
-        { field: 'enterpriseType', operator: 'equals', value: 'greenfield' }
+        { field: 'isWomanOrScStEntrepreneur', operator: 'equals', value: true },
+        { field: 'enterpriseType', operator: 'equals', value: 'greenfield' },
+        { field: 'isNotBankDefaulter', operator: 'equals', value: true }
       ]
     },
     eligibilitySummaryPlain:
-      'SC, ST or women entrepreneurs aged 18 and above, setting up a brand-new enterprise. For non-individual firms, at least 51% must be held by the eligible entrepreneur.',
+      'Historical criteria only: an entrepreneur aged 18 or older who was a woman or belonged to the SC/ST community, setting up a greenfield enterprise and not in default to a bank or financial institution. For a non-individual business, at least 51% of ownership and control had to be with an eligible woman or SC/ST entrepreneur.',
     requiredDocuments: [
       AADHAAR,
       CASTE,
@@ -851,7 +869,7 @@ export const realSchemes = [
       }
     ],
     applicationMode: 'online',
-    officialPortalUrl: 'https://www.standupmitra.in',
+    officialPortalUrl: 'https://www.financialservices.gov.in/stand-india-scheme-supi',
     applicationFields: [
       {
         fieldName: 'Project Cost',
@@ -860,23 +878,24 @@ export const realSchemes = [
       }
     ],
     commonMistakes: [
-      'Applying for an existing business — only greenfield projects qualify',
-      'Not arranging the borrower’s own margin contribution'
+      'This scheme ended for new lending on 31 March 2025; do not treat the historical terms as an open application.',
+      'The former scheme covered greenfield projects; existing businesses did not qualify.',
+      'For non-individual enterprises, at least 51% ownership and control had to be with an eligible woman or SC/ST entrepreneur.'
     ],
     deadline: null,
-    status: 'rolling',
+    status: 'closed',
     translations: {
       hi: {
         name: 'स्टैंड-अप इंडिया',
         shortDescription:
-          'नया उद्यम शुरू करने वाले अनुसूचित जाति, अनुसूचित जनजाति और महिला उद्यमियों के लिए ₹10 लाख से ₹1 करोड़ तक का बैंक ऋण।',
+          '31 मार्च 2025 के बाद नए आवेदनों के लिए बंद। पुरानी योजना की जानकारी केवल संदर्भ के लिए दिखाई गई है।',
         eligibilitySummaryPlain:
-          '18 वर्ष से अधिक आयु के अनुसूचित जाति, अनुसूचित जनजाति या महिला उद्यमी, जो बिल्कुल नया उद्यम शुरू कर रहे हों।',
+          'पुरानी पात्रता शर्तें: 18 वर्ष या उससे अधिक आयु की महिला या अनुसूचित जाति/जनजाति के उद्यमी, जो नया उद्यम शुरू कर रहे हों और बैंक के बकायेदार न हों।',
         verified: true
       }
     },
-    lastVerifiedAt: new Date('2026-06-22'),
-    sourceRef: 'Stand-Up India Scheme Guidelines — standupmitra.in',
+    lastVerifiedAt: new Date('2026-10-31'),
+    sourceRef: 'Department of Financial Services, Ministry of Finance — https://www.financialservices.gov.in/stand-india-scheme-supi',
     extractionConfidence: 0.92
   },
   {
@@ -953,26 +972,27 @@ export const realSchemes = [
     level: 'central',
     state: null,
     shortDescription:
-      'Capital subsidy of 15–35% for setting up a new micro enterprise in manufacturing or services.',
+      'Credit-linked 15–35% subsidy for a new non-farm micro enterprise. Current portal accepts applications; bank approval is required.',
     fullDescription:
-      'PMEGP is a credit-linked subsidy programme for setting up new micro enterprises — up to ₹50 lakh in manufacturing and ₹20 lakh in services. The margin money subsidy is 15–25% in urban areas and 25–35% in rural areas, with the higher rate for SC, ST, OBC, women, ex-servicemen, PwD and North-Eastern applicants. The bank funds the balance.',
+      'PMEGP supports new viable micro-enterprises in the non-farm sector through bank finance and a credit-linked margin-money subsidy. The current official portal lists maximum project costs of ₹50 lakh for manufacturing and ₹20 lakh for business/service projects. Subsidy is 15% (urban) or 25% (rural) for the general category, and 25% (urban) or 35% (rural) for special categories; the applicant contribution is 10% for general and 5% for special categories. The bank appraises the project and makes the credit decision. There is no income ceiling. Applicants need at least a Class VIII pass for projects above ₹10 lakh in manufacturing or ₹5 lakh in business/service. New units must register on Udyam before margin-money adjustment. Meeting the criteria does not guarantee a loan or subsidy.',
     targetSegments: ['msme', 'jobseeker', 'women'],
     benefitType: 'subsidy',
-    benefitSummary: '15–35% capital subsidy on a project up to ₹50 lakh (manufacturing).',
+    benefitSummary: 'Credit-linked subsidy of 15–35% on eligible projects up to ₹50 lakh (manufacturing) or ₹20 lakh (business/service). Bank approval is required.',
     eligibilityRules: {
       state: [],
       ageMin: 18,
       ageMax: null,
       incomeMax: null,
-      occupationCategory: ['self_employed', 'msme', 'unemployed'],
+      occupationCategory: [],
       genderRestriction: null,
-      categoryRestriction: ['General', 'OBC', 'SC', 'ST', 'EWS'],
+      categoryRestriction: [],
       additionalConditions: [
-        { field: 'enterpriseType', operator: 'equals', value: 'greenfield' }
+        { field: 'enterpriseType', operator: 'equals', value: 'greenfield' },
+        { field: 'hasNotReceivedGovernmentSubsidy', operator: 'equals', value: true }
       ]
     },
     eligibilitySummaryPlain:
-      'Anyone above 18 setting up a new unit. Projects above ₹10 lakh in manufacturing or ₹5 lakh in services need at least a Class VIII pass.',
+      'An individual above 18 setting up an eligible new non-farm unit. There is no income ceiling. A Class VIII pass is required for projects above ₹10 lakh in manufacturing or ₹5 lakh in business/service. Existing units and units that already received a government subsidy are not eligible. The bank decides whether to approve finance.',
     requiredDocuments: [
       AADHAAR,
       { label: 'PAN Card', howToObtain: 'NSDL or UTIITSL portal', mandatory: true },
@@ -989,14 +1009,17 @@ export const realSchemes = [
       CASTE
     ],
     applicationMode: 'online',
-    officialPortalUrl: 'https://www.kviconline.gov.in/pmegpeportal',
+    officialPortalUrl: 'https://www.common-pmegp.msme.gov.in/',
     applicationFields: [
       { fieldName: 'Project Cost', instructions: 'Total capital cost of the unit', mandatory: true },
       { fieldName: 'Area', instructions: 'Rural or urban — this sets your subsidy rate', mandatory: true }
     ],
     commonMistakes: [
-      'Applying for an existing business rather than a new unit',
-      'Not attending the mandatory EDP training before disbursement'
+      'Existing units and units that already received a government subsidy are not eligible for a new-unit application.',
+      'Class VIII is required only when project cost is above ₹10 lakh in manufacturing or ₹5 lakh in business/service.',
+      'The subsidy is credit-linked and is not an upfront cash grant; the bank makes its own credit decision.',
+      'New units must complete Udyam registration before margin money is adjusted in the loan account.',
+      'EDP training is mandatory for projects above ₹2 lakh; confirm the applicable training steps on the official portal.'
     ],
     deadline: null,
     status: 'rolling',
@@ -1004,14 +1027,14 @@ export const realSchemes = [
       hi: {
         name: 'प्रधानमंत्री रोजगार सृजन कार्यक्रम (PMEGP)',
         shortDescription:
-          'विनिर्माण या सेवा क्षेत्र में नया सूक्ष्म उद्यम स्थापित करने के लिए 15–35% पूंजी सब्सिडी।',
+          'नए गैर-कृषि सूक्ष्म उद्यम के लिए 15–35% ऋण-संबद्ध सब्सिडी। आवेदन आधिकारिक पोर्टल पर उपलब्ध हैं।',
         eligibilitySummaryPlain:
-          '18 वर्ष से अधिक आयु का कोई भी व्यक्ति जो नई इकाई स्थापित कर रहा हो। बड़ी परियोजनाओं के लिए कम से कम आठवीं पास होना आवश्यक है।',
+          '18 वर्ष से अधिक आयु का व्यक्ति नई गैर-कृषि इकाई शुरू कर सकता है। आय की कोई सीमा नहीं है। तय लागत से अधिक की परियोजनाओं के लिए कम से कम आठवीं कक्षा पास होना आवश्यक है।',
         verified: true
       }
     },
-    lastVerifiedAt: new Date('2026-06-18'),
-    sourceRef: 'PMEGP Guidelines — kviconline.gov.in',
+    lastVerifiedAt: new Date('2026-10-31'),
+    sourceRef: 'PMEGP FAQ and Scheme Guidelines — Ministry of MSME / KVIC, https://www.common-pmegp.msme.gov.in/Home/FAQ',
     extractionConfidence: 0.91
   },
   {
@@ -2008,4 +2031,26 @@ export const realSchemes = [
     sourceRef: 'Bihar Education Department — medhasoft.bih.nic.in',
     extractionConfidence: 0.87
   }
+];
+
+export const realSchemes = [
+  ...curatedSchemes.map((scheme) => ({
+    ...scheme,
+    ...(scheme.slug === 'pm-awas-yojana-gramin' ? reviewedPMAYG : {}),
+    dataReviewStatus: 'verified' as const
+  })),
+  ...mySchemeSupplement.map((scheme) => ({
+    ...scheme,
+    ...reviewedAiCTEScholarships[scheme.slug],
+    ...(scheme.slug === 'pmkmdy' ? reviewedPMKMY : {}),
+    ...(scheme.slug === 'nsap-ignoaps' ? reviewedIGNOAPS : {}),
+    ...(scheme.slug === 'nsfpgs' ? reviewedNSPG : {}),
+    ...(scheme.slug === 'nts-ug' ? reviewedICARNTSUG : {}),
+    ...(scheme.slug === 'nts-pg' ? reviewedICARNTS_PG : {}),
+    ...(scheme.slug === 'sipocagi' ? reviewedCAGInternship : {}),
+    ...(scheme.slug === 'msssgc' ? reviewedCBSESingleGirl : {}),
+    ...(scheme.slug === 'pmay-u' ? reviewedPMAYUrban : {}),
+    ...(scheme.slug === 'nsat' ? reviewedNATS : {})
+  })),
+  ...newReviewedAiCTEScholarships
 ];

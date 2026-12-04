@@ -1,5 +1,6 @@
 import { useTranslation } from 'react-i18next';
-import React, { useState, useEffect } from 'react';
+import type { TFunction } from 'i18next';
+import React, { useState, useEffect, useMemo } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { ArrowLeft, GitCompare, ExternalLink, AlertCircle } from 'lucide-react';
@@ -12,7 +13,10 @@ import { LoadingState } from '../components/ui/LoadingState';
 import { useSavedSchemes } from '../hooks/useSavedSchemes';
 import { useSchemeRecords } from '../hooks/useSchemeRecords';
 import { isValidGovDomain } from '../lib/govAllowlist';
+import { benefitLabelKey } from '../lib/taxonomy';
+import { formatDate } from '../lib/format';
 import { cn } from '../lib/utils';
+import { useLiveTranslation } from '../translation';
 
 export interface SchemeComparisonColumn {
   schemeId: string;
@@ -29,6 +33,7 @@ export interface SchemeComparisonColumn {
   applicationDeadline: string | null;
   applicationMode: 'online' | 'offline' | 'both';
   officialPortalUrl: string;
+  dataReviewStatus?: 'verified' | 'needs_review';
 }
 
 export interface ComparisonResponse {
@@ -50,7 +55,7 @@ interface CompareRow {
   labelKey: string;
   /** Fields on the API's `differences` map that make this row a difference. */
   diffKeys: string[];
-  render: (col: SchemeComparisonColumn) => React.ReactNode;
+  render: (col: SchemeComparisonColumn, t: TFunction) => React.ReactNode;
   /** Extra emphasis for the row citizens are really scanning for. */
   emphasis?: boolean;
 }
@@ -60,13 +65,16 @@ const COMPARE_ROWS: CompareRow[] = [
     id: 'government',
     labelKey: 'compare.governmentState',
     diffKeys: ['state', 'level'],
-    render: (col) => (col.level === 'central' ? 'Central Scheme' : `State (${col.state})`)
+    render: (col, t) =>
+      col.level === 'central'
+        ? t('compare.centralScheme')
+        : t('compare.stateScheme', { state: col.state })
   },
   {
     id: 'benefitType',
     labelKey: 'compare.benefitType',
     diffKeys: ['benefitType'],
-    render: (col) => <span className="capitalize">{col.benefitType}</span>
+    render: (col, t) => <span>{t(benefitLabelKey(col.benefitType))}</span>
   },
   {
     id: 'benefits',
@@ -85,9 +93,9 @@ const COMPARE_ROWS: CompareRow[] = [
     id: 'documents',
     labelKey: 'compare.documents',
     diffKeys: ['requiredDocumentsCount'],
-    render: (col) => (
+    render: (col, t) => (
       <>
-        <span className="font-semibold">{col.requiredDocumentsCount}</span> documents
+        {t('compare.documentsCount', { count: col.requiredDocumentsCount })}
       </>
     )
   },
@@ -95,7 +103,7 @@ const COMPARE_ROWS: CompareRow[] = [
     id: 'applicationMode',
     labelKey: 'compare.applicationMode',
     diffKeys: ['applicationMode'],
-    render: (col) => <span className="capitalize">{col.applicationMode}</span>
+    render: (col, t) => <span>{t(`schemeDetails.applicationMode.${col.applicationMode}`)}</span>
   },
   {
     id: 'deadline',
@@ -107,7 +115,7 @@ const COMPARE_ROWS: CompareRow[] = [
     id: 'portal',
     labelKey: 'compare.portal',
     diffKeys: [],
-    render: (col) =>
+    render: (col, t) =>
       col.officialPortalUrl && isValidGovDomain(col.officialPortalUrl) ? (
         <a
           href={col.officialPortalUrl}
@@ -115,17 +123,17 @@ const COMPARE_ROWS: CompareRow[] = [
           rel="noopener noreferrer"
           className="inline-flex items-center gap-1.5 font-medium text-sanction hover:underline"
         >
-          Official portal
+          {t('compare.portal')}
           <ExternalLink className="h-3.5 w-3.5" />
         </a>
       ) : (
-        <span className="text-micro text-ink-4">Unverified portal</span>
+        <span className="text-micro text-ink-4">{t('compare.unverifiedPortal')}</span>
       )
   }
 ];
 
 export const CompareSchemesPage: React.FC = () => {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const [searchParams, setSearchParams] = useSearchParams();
   const rawParams = searchParams.get('schemes') ?? '';
   const initialIds = rawParams ? rawParams.split(',').map((s) => s.trim()).filter(Boolean) : [];
@@ -144,8 +152,7 @@ export const CompareSchemesPage: React.FC = () => {
   const {
     data: compareData,
     isLoading,
-    isError,
-    error
+    isError
   } = useQuery<ComparisonResponse>({
     queryKey: ['compare', selectedIds.join(',')],
     queryFn: async () => {
@@ -154,6 +161,29 @@ export const CompareSchemesPage: React.FC = () => {
     },
     enabled: selectedIds.length >= 2 && selectedIds.length <= 4
   });
+
+  const dynamicContent = useMemo(
+    () => [
+      ...savedSchemes.flatMap((scheme) => [scheme.name, scheme.department, scheme.state || '']),
+      ...(compareData?.schemes.flatMap((scheme) => [
+        scheme.schemeName,
+        scheme.department,
+        scheme.state || '',
+        scheme.eligibilitySummary,
+        scheme.benefits
+      ]) ?? [])
+    ].filter((value) => Boolean(value?.trim())),
+    [savedSchemes, compareData]
+  );
+  const { texts: localizedDynamicContent } = useLiveTranslation(dynamicContent, {
+    context: 'Scheme comparison details and government departments',
+    enabled: i18n.language !== 'en'
+  });
+  const localize = (source: string | null | undefined) => {
+    if (!source) return '';
+    const index = dynamicContent.indexOf(source);
+    return index >= 0 ? localizedDynamicContent[index] || source : source;
+  };
 
   const toggleSelection = (slug: string) => {
     setSelectedIds((prev) => {
@@ -200,11 +230,11 @@ export const CompareSchemesPage: React.FC = () => {
             <div className="space-y-4">
               <div className="flex items-center justify-between">
                 <h2 className="register text-ink-2">
-                  Select 2 to 4 schemes ({selectedIds.length} selected)
+                  {t('compare.selectCount', { count: selectedIds.length })}
                 </h2>
                 {selectedIds.length >= 2 && (
                   <Button onClick={() => setSearchParams({ schemes: selectedIds.join(',') })}>
-                    Compare {selectedIds.length} Schemes
+                    {t('compare.compareCount', { count: selectedIds.length })}
                   </Button>
                 )}
               </div>
@@ -229,10 +259,10 @@ export const CompareSchemesPage: React.FC = () => {
                         />
                         <div>
                           <span className="font-display text-[0.9375rem] font-semibold text-ink block">
-                            {s.name}
+                            {localize(s.name)}
                           </span>
                           <span className="register text-ink-3 block mt-1">
-                            {s.department} • {s.level === 'central' ? 'Central' : s.state}
+                            {localize(s.department)} • {s.level === 'central' ? t('record.central') : localize(s.state)}
                           </span>
                         </div>
                       </label>
@@ -262,7 +292,7 @@ export const CompareSchemesPage: React.FC = () => {
       <PageBody>
         <EmptyState
           title={t('compare.failed')}
-          description={error?.message || 'Verification failed for requested scheme IDs.'}
+          description={t('search.failedDesc')}
           action={
             <Button variant="outline" onClick={clearSelection}>
               {t('compare.clearSelection')}
@@ -273,7 +303,18 @@ export const CompareSchemesPage: React.FC = () => {
     );
   }
 
-  const { schemes, differingFields, differences } = compareData;
+  const { differingFields, differences } = compareData;
+  const schemes = compareData.schemes.map((scheme) => ({
+    ...scheme,
+    schemeName: localize(scheme.schemeName),
+    department: localize(scheme.department),
+    state: localize(scheme.state),
+    eligibilitySummary: localize(scheme.eligibilitySummary),
+    benefits: localize(scheme.benefits),
+    applicationDeadline: scheme.applicationDeadline === 'Rolling / Open'
+      ? t('record.openAllYear')
+      : formatDate(scheme.applicationDeadline, i18n.language)
+  }));
 
   return (
     <PageBody>
@@ -293,7 +334,7 @@ export const CompareSchemesPage: React.FC = () => {
       <PageHeader
         eyebrow={t('compare.eyebrow')}
         title={t('compare.title')}
-        description={`Comparing ${schemes.length} schemes. Differing criteria are automatically highlighted.`}
+        description={t('compare.comparingCount', { count: schemes.length })}
       />
 
       {/* Differing Fields Banner */}
@@ -301,7 +342,7 @@ export const CompareSchemesPage: React.FC = () => {
         <div className="mt-6 flex items-center gap-2 rounded-lg border border-ochre-edge bg-ochre-tint p-4 text-[0.875rem] text-ochre">
           <AlertCircle className="h-4 w-4 shrink-0" />
           <span>
-            {differingFields.length} key difference{differingFields.length > 1 ? 's' : ''} detected across selected schemes.
+            {t('compare.differenceCount', { count: differingFields.length })}
           </span>
         </div>
       )}
@@ -345,6 +386,11 @@ export const CompareSchemesPage: React.FC = () => {
                       >
                         {col.schemeName}
                       </Link>
+                      {col.dataReviewStatus === 'needs_review' && (
+                        <span className="register mt-1 block text-micro text-ochre">
+                          {t('record.needsReview')}
+                        </span>
+                      )}
                     </dt>
                     <dd
                       className={cn(
@@ -352,7 +398,7 @@ export const CompareSchemesPage: React.FC = () => {
                         row.emphasis && 'font-medium text-sanction-deep'
                       )}
                     >
-                      {row.render(col)}
+                      {row.render(col, t)}
                     </dd>
                   </div>
                 ))}
@@ -385,6 +431,11 @@ export const CompareSchemesPage: React.FC = () => {
                   <span className="register mt-1 block text-micro font-normal text-ink-3">
                     {col.department}
                   </span>
+                  {col.dataReviewStatus === 'needs_review' && (
+                    <span className="register mt-1 block text-micro font-normal text-ochre">
+                      {t('record.needsReview')}
+                    </span>
+                  )}
                 </th>
               ))}
             </tr>
@@ -418,7 +469,7 @@ export const CompareSchemesPage: React.FC = () => {
                         row.emphasis && 'font-medium text-sanction-deep'
                       )}
                     >
-                      {row.render(col)}
+                      {row.render(col, t)}
                     </td>
                   ))}
                 </tr>

@@ -12,7 +12,7 @@ This monorepo uses **pnpm workspaces** matching the bindings in `docs/tech-stack
 bharatassist-ai/
 ├── apps/
 │   ├── frontend/        # React 18 + TypeScript + Vite + TailwindCSS + shadcn/ui + React Router v6
-│   └── backend/         # Node.js 20 LTS + Express + TypeScript + Mongoose + Zod
+│   └── backend/         # Node.js 20 LTS + Express + TypeScript + PostgreSQL + Zod
 ├── packages/
 │   └── shared-types/    # Shared TypeScript interfaces (Scheme, Profile, Eligibility, etc.)
 ├── docs/                # Architecture docs & 4 developer slice guides
@@ -45,7 +45,7 @@ The frontend uses **shadcn/ui** for UI components with a single global CSS desig
 
 - **Node.js**: `v20.x LTS` or higher
 - **pnpm**: `v9.x` or `v10.x` (`npm install -g pnpm`)
-- **MongoDB**: Local MongoDB instance (`mongodb://localhost:27017/bharatassist`) or MongoDB Atlas cluster URI
+- **PostgreSQL 18**: Local PostgreSQL server; set `DATABASE_URL` in `apps/backend/.env` (no Docker required)
 - **Gemini API Key**: (Optional for AI assistant features)
 
 ---
@@ -66,7 +66,7 @@ The frontend uses **shadcn/ui** for UI components with a single global CSS desig
    ```
 
 3. **Seed Database with Real Government Schemes**:
-   Populate MongoDB with real schemes (Karnataka Vidyasiri Scholarship, PM-KISAN, PM MUDRA Yojana, IGNOAPS) and a test user with a citizen profile:
+   Populate PostgreSQL with schemes (Karnataka Vidyasiri Scholarship, PM-KISAN, PM MUDRA Yojana, IGNOAPS) and a development user/profile:
    ```bash
    pnpm seed
    ```

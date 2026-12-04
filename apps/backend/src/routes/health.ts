@@ -1,13 +1,13 @@
 import { Router } from 'express';
-import mongoose from 'mongoose';
+import { isDatabaseConnected } from '../config/db.js';
 import { sendSuccess } from '../utils/response.js';
 import { checkAIHealth } from '../services/ai/geminiClient.js';
 
 const router = Router();
 
 router.get('/', async (_req, res) => {
-  const dbState = mongoose.connection.readyState;
-  const isDbConnected = dbState === 1;
+  const isDbConnected = isDatabaseConnected();
+  const dbState = isDbConnected ? 1 : 0;
   const ai = await checkAIHealth();
 
   return sendSuccess(res, {

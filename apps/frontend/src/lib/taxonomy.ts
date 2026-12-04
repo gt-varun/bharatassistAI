@@ -113,6 +113,7 @@ export const benefitLabelKey = (slug: string): string =>
 
 export const STATES = [
   'Andhra Pradesh',
+  'Arunachal Pradesh',
   'Assam',
   'Bihar',
   'Chhattisgarh',
@@ -128,15 +129,25 @@ export const STATES = [
   'Maharashtra',
   'Manipur',
   'Meghalaya',
+  'Mizoram',
+  'Nagaland',
   'Odisha',
   'Punjab',
   'Rajasthan',
+  'Sikkim',
   'Tamil Nadu',
   'Telangana',
   'Tripura',
   'Uttar Pradesh',
   'Uttarakhand',
-  'West Bengal'
+  'West Bengal',
+  'Andaman and Nicobar Islands',
+  'Chandigarh',
+  'Dadra and Nagar Haveli and Daman and Diu',
+  'Jammu and Kashmir',
+  'Ladakh',
+  'Lakshadweep',
+  'Puducherry'
 ];
 
 export const INCOME_BANDS = ['below_1l', '1l_2_5l', '2_5l_5l', '5l_8l', 'above_8l'].map(

@@ -104,6 +104,8 @@ export const Sidebar: React.FC<SidebarProps> = ({ mobileOpen, onCloseMobile }) =
 
   const toggleGroup = (id: string) =>
     setOpenGroups((prev) => ({ ...prev, [id]: !prev[id] }));
+  const visibleGroups = user ? GROUPS : GROUPS.filter((group) => group.id === 'discover');
+  const rootItems = user ? ROOT_ITEMS : [{ labelKey: 'search', to: '/search', icon: Search }];
 
   const renderItem = (item: NavItem, isCollapsed: boolean) => {
     const Icon = item.icon;
@@ -228,10 +230,10 @@ export const Sidebar: React.FC<SidebarProps> = ({ mobileOpen, onCloseMobile }) =
       )}
 
       {/* Navigation */}
-      <nav aria-label="Main" className="flex-1 overflow-y-auto px-3 pb-4">
-        <ul className="space-y-0.5">{ROOT_ITEMS.map((item) => renderItem(item, isCollapsed))}</ul>
+      <nav aria-label={t('nav.primary')} className="flex-1 overflow-y-auto px-3 pb-4">
+        <ul className="space-y-0.5">{rootItems.map((item) => renderItem(item, isCollapsed))}</ul>
 
-        {GROUPS.map((group) => (
+        {visibleGroups.map((group) => (
           <div key={group.id} className="mt-5 first:mt-4">
             {isCollapsed ? (
               <div className="mx-auto mb-2 h-px w-6 bg-rule" role="presentation" />
@@ -264,7 +266,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ mobileOpen, onCloseMobile }) =
       {/* Account block */}
       {/* Language lives once, in the top bar. */}
       <div className={cn('hair-top p-3', inDrawer && 'pb-[calc(0.75rem+var(--sab))]')}>
-        <div className={cn('flex items-center gap-2.5', isCollapsed && 'justify-center')}>
+        {user ? <div className={cn('flex items-center gap-2.5', isCollapsed && 'justify-center')}>
             <span className="grid h-8 w-8 shrink-0 place-items-center rounded-md bg-indigo-tint font-mono text-[0.75rem] font-semibold text-indigo">
               {initials(user?.email || user?.phone)}
             </span>
@@ -289,7 +291,11 @@ export const Sidebar: React.FC<SidebarProps> = ({ mobileOpen, onCloseMobile }) =
                 </button>
               </>
             )}
-        </div>
+        </div> : (
+          <NavLink to="/login" className="rail-item justify-center">
+            {t('common.signIn')}
+          </NavLink>
+        )}
       </div>
     </div>
     );

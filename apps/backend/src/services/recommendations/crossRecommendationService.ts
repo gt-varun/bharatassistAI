@@ -40,6 +40,7 @@ export async function findCrossRecommendations(
   for (const candidate of candidates) {
     const candId = String(candidate._id || '');
     if (candId === sourceId || candidate.slug === sourceSlug) continue;
+    if (candidate.dataReviewStatus === 'needs_review') continue;
     if (candidate.status === 'closed') continue;
 
     const candidateSegments = candidate.targetSegments ?? [];

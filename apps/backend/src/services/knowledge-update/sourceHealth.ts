@@ -77,5 +77,6 @@ export function toHealthReport(row: {
 /** Worst-health-first report across every monitored source. */
 export async function getSourceHealthReport(): Promise<SourceHealthReport[]> {
   const rows = await SourceSnapshotModel.find({}).lean();
-  return rows.map(toHealthReport).sort((a, b) => a.successRate - b.successRate || b.consecutiveFailures - a.consecutiveFailures);
+  const reports: SourceHealthReport[] = rows.map((row: Parameters<typeof toHealthReport>[0]) => toHealthReport(row));
+  return reports.sort((a, b) => a.successRate - b.successRate || b.consecutiveFailures - a.consecutiveFailures);
 }

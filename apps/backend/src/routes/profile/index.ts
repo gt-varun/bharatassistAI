@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { z } from 'zod';
+import rateLimit from 'express-rate-limit';
 import { authenticate, AuthRequest } from '../../middlewares/auth.js';
 import { validate } from '../../middlewares/validate.js';
 import { CitizenProfileModel } from '../../models/CitizenProfile.js';
@@ -8,9 +9,22 @@ import { SavedSchemeModel } from '../../models/SavedScheme.js';
 import { EligibilityResultModel } from '../../models/EligibilityResult.js';
 import { DocumentChecklistModel } from '../../models/DocumentChecklist.js';
 import { ConversationModel } from '../../models/Conversation.js';
+import { extractProfileFromStory } from '../../services/profile/storyExtractor.js';
 import { sendSuccess, sendError } from '../../utils/response.js';
 
 const router = Router();
+
+const storyExtractionLimit = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 12,
+  standardHeaders: true,
+  legacyHeaders: false
+});
+
+const storySchema = z.object({
+  story: z.string().trim().min(8).max(3000),
+  language: z.string().trim().min(2).max(8).optional()
+});
 
 /** Fields a citizen may set on themselves. Anything else in the body is dropped. */
 const PROFILE_FIELDS = [
@@ -24,6 +38,7 @@ const PROFILE_FIELDS = [
   'educationLevel',
   'category',
   'disabilityStatus',
+  'parentIncomeTaxPayer',
   'maritalStatus',
   'landOwnershipAcres',
   'businessType'
@@ -34,6 +49,27 @@ const settingsSchema = z.object({
     preferredLanguage: z.string().min(2).max(8).optional(),
     notificationsEnabled: z.boolean().optional()
   })
+});
+
+/** POST /api/profile/extract-story — return unconfirmed profile fields without storing the transcript. */
+router.post('/extract-story', authenticate, storyExtractionLimit, async (req: AuthRequest, res, next) => {
+  try {
+    const parsed = storySchema.safeParse(req.body);
+    if (!parsed.success) {
+      return sendError(res, parsed.error.issues[0]?.message || 'Invalid story', 400, 'BAD_REQUEST');
+    }
+
+    const profile = await extractProfileFromStory(
+      parsed.data.story,
+      parsed.data.language || req.user?.preferredLanguage || 'en'
+    );
+    return sendSuccess(res, { profile, saved: false });
+  } catch (error) {
+    if (error instanceof z.ZodError) {
+      return sendError(res, 'Some details could not be safely understood. Please enter them manually.', 422, 'PROFILE_UNCLEAR');
+    }
+    return next(error);
+  }
 });
 
 /**
@@ -84,7 +120,9 @@ router.put('/', authenticate, async (req: AuthRequest, res, next) => {
 /** GET /api/profile/settings — the account row behind the settings screen. */
 router.get('/settings', authenticate, async (req: AuthRequest, res, next) => {
   try {
-    const user = await UserModel.findById(req.user?.userId);
+    const userId = req.user?.userId;
+    if (!userId) return sendError(res, 'Authentication required', 401, 'UNAUTHORIZED');
+    const user = await UserModel.findById(userId);
     if (!user) return sendError(res, 'User not found', 404, 'NOT_FOUND');
     return sendSuccess(res, user);
   } catch (error) {
@@ -95,7 +133,9 @@ router.get('/settings', authenticate, async (req: AuthRequest, res, next) => {
 /** PATCH /api/profile/settings — language preference and notification opt-out. */
 router.patch('/settings', authenticate, validate(settingsSchema), async (req: AuthRequest, res, next) => {
   try {
-    const user = await UserModel.findById(req.user?.userId);
+    const userId = req.user?.userId;
+    if (!userId) return sendError(res, 'Authentication required', 401, 'UNAUTHORIZED');
+    const user = await UserModel.findById(userId);
     if (!user) return sendError(res, 'User not found', 404, 'NOT_FOUND');
 
     if (typeof req.body.preferredLanguage === 'string') {
@@ -119,6 +159,7 @@ router.patch('/settings', authenticate, validate(settingsSchema), async (req: Au
 router.get('/export', authenticate, async (req: AuthRequest, res, next) => {
   try {
     const userId = req.user?.userId;
+    if (!userId) return sendError(res, 'Authentication required', 401, 'UNAUTHORIZED');
     const [user, profile, saved, eligibility, checklists, conversations] = await Promise.all([
       UserModel.findById(userId),
       CitizenProfileModel.findOne({ userId }),

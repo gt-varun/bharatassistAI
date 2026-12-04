@@ -48,7 +48,7 @@ You own the citizen's entry point and the core discovery surfaces: landing, sear
 | `/api/schemes` | GET | Paginated listing (also used by the Knowledge Update System) |
 
 ### 3.2 Search Implementation
-- Hybrid retrieval: MongoDB text index (keyword/filter) + Atlas Vector Search (semantic, natural-language queries).
+- Hybrid retrieval: PostgreSQL JSONB-backed scheme filters, application-side keyword scoring, and cosine similarity over PostgreSQL-stored embeddings.
 - Query understanding: extract structured filters from free text before retrieval.
 - Ranking boosted by citizen profile match when authenticated (reads Person 4's `citizenProfiles`).
 - Export the retrieval logic as a reusable service function — this is the single retrieval path the whole platform uses, including the AI Assistant.

@@ -2,6 +2,7 @@ import React, { createContext, useCallback, useContext, useEffect, useMemo, useS
 import type { User } from '@bharatassist/shared-types';
 import i18n from '../i18n/config';
 import { apiClient, setAuthTokens, clearAuthTokens, hasAccessToken } from '../api/client';
+import { startAuthentication, startRegistration } from '@simplewebauthn/browser';
 
 const USER_KEY = 'bharatassist_user';
 
@@ -10,6 +11,10 @@ interface AuthState {
   isAuthenticated: boolean;
   /** Signs in with mobile + OTP. Returns nothing; throws on failure. */
   signInWithOtp: (phone: string, otp: string) => Promise<void>;
+  signInWithPasskey: (phone: string) => Promise<void>;
+  signInWithPasskeyOnly: () => Promise<void>;
+  registerPasskey: () => Promise<void>;
+  signUpWithPasskey: () => Promise<void>;
   requestOtp: (phone: string) => Promise<void>;
   signInWithPassword: (email: string, password: string) => Promise<void>;
   registerWithPassword: (email: string, password: string) => Promise<void>;
@@ -80,7 +85,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const signInWithOtp = useCallback(
     async (phone: string, otp: string) => {
-      const res = await apiClient.post('/auth/verify-otp', { phone, otp });
+      const res = await apiClient.post('/auth/verify-otp', { phone, otp, preferredLanguage: i18n.language });
       const payload = res.data?.data;
       if (!payload?.accessToken) throw new Error('Sign-in did not return a session.');
       persist(payload.user, payload.accessToken, payload.refreshToken);
@@ -88,9 +93,46 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     [persist]
   );
 
+  const registerPasskey = useCallback(async () => {
+    const options = (await apiClient.post('/auth/passkey/register/options')).data?.data;
+    const credential = await startRegistration({ optionsJSON: options });
+    await apiClient.post('/auth/passkey/register/verify', credential);
+  }, []);
+
+  const signUpWithPasskey = useCallback(async () => {
+    const options = (await apiClient.post('/auth/passkey/signup/options')).data?.data;
+    const credential = await startRegistration({ optionsJSON: options });
+    const response = await apiClient.post('/auth/passkey/signup/verify', { ...credential, preferredLanguage: i18n.language });
+    const payload = response.data?.data;
+    if (!payload?.accessToken) throw new Error('Passkey signup did not return a session.');
+    persist(payload.user, payload.accessToken, payload.refreshToken);
+  }, [persist]);
+
+  const signInWithPasskeyOnly = useCallback(async () => {
+    const options = (await apiClient.post('/auth/passkey/discover/options')).data?.data;
+    const credential = await startAuthentication({ optionsJSON: options });
+    const response = await apiClient.post('/auth/passkey/discover/verify', credential);
+    const payload = response.data?.data;
+    if (!payload?.accessToken) throw new Error('Passkey sign-in did not return a session.');
+    persist(payload.user, payload.accessToken, payload.refreshToken);
+  }, [persist]);
+
+  const signInWithPasskey = useCallback(async (phone: string) => {
+    const options = (await apiClient.post('/auth/passkey/auth/options', { phone })).data?.data;
+    const credential = await startAuthentication({ optionsJSON: options });
+    const response = await apiClient.post('/auth/passkey/auth/verify', { phone, ...credential });
+    const payload = response.data?.data;
+    if (!payload?.accessToken) throw new Error('Passkey sign-in did not return a session.');
+    persist(payload.user, payload.accessToken, payload.refreshToken);
+  }, [persist]);
+
   const signInWithPassword = useCallback(
     async (email: string, password: string) => {
-      const res = await apiClient.post('/auth/login', { email, password });
+      const res = await apiClient.post('/auth/login', {
+        email,
+        password,
+        preferredLanguage: i18n.language
+      });
       const payload = res.data?.data;
       if (!payload?.accessToken) throw new Error('Sign-in did not return a session.');
       persist(payload.user, payload.accessToken, payload.refreshToken);
@@ -100,7 +142,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const registerWithPassword = useCallback(
     async (email: string, password: string) => {
-      const res = await apiClient.post('/auth/register', { email, password });
+      const res = await apiClient.post('/auth/register', {
+        email,
+        password,
+        preferredLanguage: i18n.language
+      });
       const payload = res.data?.data;
       if (!payload?.accessToken) throw new Error('Registration did not return a session.');
       persist(payload.user, payload.accessToken, payload.refreshToken);
@@ -144,6 +190,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       isAuthenticated: Boolean(user),
       requestOtp,
       signInWithOtp,
+      signInWithPasskey,
+      registerPasskey,
+      signUpWithPasskey,
+      signInWithPasskeyOnly,
       signInWithPassword,
       registerWithPassword,
       requestPasswordReset,
@@ -155,6 +205,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       user,
       requestOtp,
       signInWithOtp,
+      signInWithPasskey,
+      registerPasskey,
+      signUpWithPasskey,
+      signInWithPasskeyOnly,
       signInWithPassword,
       registerWithPassword,
       requestPasswordReset,

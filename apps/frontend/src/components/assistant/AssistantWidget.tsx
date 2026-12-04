@@ -104,7 +104,7 @@ export const AssistantWidget: React.FC = () => {
         {
           id: crypto.randomUUID(),
           role: 'assistant',
-          text: payload?.message?.content || 'No response returned from the assistant.',
+          text: payload?.message?.content || t('assistant.noAnswer'),
           sources: payload?.sources,
           noMatch: payload?.noMatch
         }
@@ -115,7 +115,7 @@ export const AssistantWidget: React.FC = () => {
         {
           id: crypto.randomUUID(),
           role: 'assistant',
-          text: 'The assistant could not be reached right now. Please try again in a moment.',
+          text: t('assistant.unreachable'),
           failed: true
         }
       ]);
@@ -124,11 +124,7 @@ export const AssistantWidget: React.FC = () => {
     }
   };
 
-  const quickOpeners = [
-    'How do I check my scheme eligibility?',
-    'What documents are needed for PM-Kisan?',
-    'Scholarships for students in Karnataka'
-  ];
+  const quickOpeners = ['assistant.opener1', 'assistant.opener2', 'assistant.opener3'].map((key) => t(key));
 
   return (
     <div className="fixed bottom-20 right-4 z-40 lg:bottom-6 lg:right-6">
@@ -137,7 +133,7 @@ export const AssistantWidget: React.FC = () => {
         <button
           type="button"
           onClick={() => setIsOpen(true)}
-          aria-label={t('assistant.floatingButton') || 'Ask BharatAssist AI'}
+          aria-label={t('assistant.floatingButton')}
           className="group flex items-center gap-2.5 rounded-full bg-sanction px-4 py-3 text-white shadow-focus transition-all duration-200 hover:scale-105 hover:bg-sanction/95 active:scale-95"
         >
           <div className="relative">
@@ -146,7 +142,7 @@ export const AssistantWidget: React.FC = () => {
             <span className="absolute -top-1 -right-1 h-2.5 w-2.5 rounded-full bg-ochre" />
           </div>
           <span className="hidden font-display text-[0.875rem] font-semibold sm:inline">
-            {t('assistant.floatingButton') || 'Ask BharatAssist AI'}
+            {t('assistant.floatingButton')}
           </span>
         </button>
       )}
@@ -173,7 +169,7 @@ export const AssistantWidget: React.FC = () => {
                   {t('assistant.floatingTitle') || 'BharatAssist AI Assistant'}
                 </h3>
                 <span className="font-mono text-micro text-ink-3">
-                  Grounded in official scheme records
+                  {t('assistant.groundedInRecords')}
                 </span>
               </div>
             </div>
@@ -183,7 +179,7 @@ export const AssistantWidget: React.FC = () => {
                 variant="ghost"
                 size="icon"
                 asChild
-                title={t('assistant.openFullPage') || 'Open full page'}
+                title={t('assistant.openFullPage')}
                 className="h-7 w-7 text-ink-3 hover:text-ink"
               >
                 <Link
@@ -198,7 +194,7 @@ export const AssistantWidget: React.FC = () => {
                 variant="ghost"
                 size="icon"
                 onClick={() => setIsOpen(false)}
-                aria-label={t('assistant.closeWidget') || 'Close assistant'}
+                aria-label={t('assistant.closeWidget')}
                 className="h-7 w-7 text-ink-3 hover:text-ink"
               >
                 <X className="h-4 w-4" />
@@ -215,10 +211,10 @@ export const AssistantWidget: React.FC = () => {
                 </div>
                 <div>
                   <p className="font-display text-[0.9375rem] font-semibold text-ink">
-                    How can BharatAssist help you?
+                    {t('assistant.widgetWelcome')}
                   </p>
                   <p className="mt-1 text-xs text-ink-2">
-                    Ask any question about eligibility, benefits, or documents.
+                    {t('assistant.widgetDescription')}
                   </p>
                 </div>
 
@@ -259,15 +255,15 @@ export const AssistantWidget: React.FC = () => {
                     {m.noMatch && (
                       <p className="mb-1.5 flex items-center gap-1 font-semibold text-xs text-ochre">
                         <AlertCircle className="h-3.5 w-3.5" />
-                        {t('assistant.noMatch') || 'No verified match found'}
+                        {t('assistant.noMatch')}
                       </p>
                     )}
 
-                    <p className="whitespace-pre-wrap">{m.text}</p>
+                    <p className="whitespace-pre-wrap">{m.noMatch ? t('assistant.noMatchBody') : m.text}</p>
 
                     {m.role === 'assistant' && !m.failed && (
                       <div className="mt-2 flex items-center justify-between border-t border-rule/40 pt-1.5">
-                        <SpeakButton text={m.text} />
+                        <SpeakButton text={m.noMatch ? t('assistant.noMatchBody') : m.text} />
 
                         {m.sources && m.sources.length > 0 && (
                           <div className="flex flex-wrap gap-1">
@@ -294,7 +290,7 @@ export const AssistantWidget: React.FC = () => {
             {pending && (
               <div className="flex justify-start">
                 <div className="flex items-center gap-1.5 rounded-lg border border-rule bg-paper px-3 py-2 text-xs text-ink-3">
-                  <span>{t('assistant.checking') || 'Checking register…'}</span>
+                  <span>{t('assistant.checking')}</span>
                   <span className="flex gap-1">
                     {[0, 1, 2].map((i) => (
                       <span
@@ -329,6 +325,8 @@ export const AssistantWidget: React.FC = () => {
               />
 
               <MicButton
+                showTranscript
+                showPrivacyNotice
                 onResult={(spoken) =>
                   setInput((curr) => (curr ? `${curr} ${spoken}` : spoken))
                 }

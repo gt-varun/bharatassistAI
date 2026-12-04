@@ -11,12 +11,14 @@ export const logger = pino({
       'incomeMax',
       'incomeBand',
       'disabilityStatus',
+      'parentIncomeTaxPayer',
       'prompt',
       'rawPrompt',
       'aiResponse',
       '*.phone',
       '*.income',
-      '*.disabilityStatus'
+      '*.disabilityStatus',
+      '*.parentIncomeTaxPayer'
     ],
     censor: '[REDACTED_PII]'
   }

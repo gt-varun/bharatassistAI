@@ -1,12 +1,33 @@
 import type { Scheme, CitizenProfile } from '@bharatassist/shared-types';
+import { evaluateAdditionalCondition } from '../eligibility/ruleEngine.js';
+import { generateEligibilityQuestions } from '../eligibility/questionGenerator.js';
 
 export interface ScoredScheme {
   scheme: Scheme;
   score: number;
   matchedCriteria: string[];
+  missingCriteria: string[];
 }
 
 const ALL_STATE_TOKENS = ['all', 'india', 'national', 'all india', 'any'];
+
+function todayInIndia(): string {
+  const parts = new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'Asia/Kolkata', year: 'numeric', month: '2-digit', day: '2-digit'
+  }).formatToParts(new Date());
+  const part = (type: string) => parts.find((item) => item.type === type)?.value ?? '';
+  return `${part('year')}-${part('month')}-${part('day')}`;
+}
+
+function deadlineHasPassed(deadline: Scheme['deadline']): boolean {
+  if (!deadline) return false;
+  // PostgreSQL DATE values may be serialized as date-only strings. Preserve
+  // their calendar day rather than letting UTC conversion shift the date.
+  const date = typeof deadline === 'string'
+    ? deadline.slice(0, 10)
+    : new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date(deadline));
+  return /^\d{4}-\d{2}-\d{2}$/.test(date) && date < todayInIndia();
+}
 
 function ruleCoversState(rules: Scheme['eligibilityRules'] | undefined, state: string): boolean {
   // No explicit `eligibilityRules.state` override present — this function
@@ -28,6 +49,8 @@ function ruleCoversState(rules: Scheme['eligibilityRules'] | undefined, state: s
  */
 export function passesHardFilters(scheme: Scheme, profile: CitizenProfile): boolean {
   if (scheme.status === 'closed') return false;
+  if (deadlineHasPassed(scheme.deadline)) return false;
+  if (scheme.dataReviewStatus === 'needs_review') return false;
 
   const citizenState = profile.currentState ?? profile.state;
   if (citizenState) {
@@ -45,6 +68,11 @@ export function passesHardFilters(scheme: Scheme, profile: CitizenProfile): bool
     if (!matched) return false;
   }
 
+  const occupationRestriction = scheme.eligibilityRules?.occupationCategory;
+  if (occupationRestriction?.length && profile.occupationCategory) {
+    if (!occupationRestriction.some((value) => value.toLowerCase() === profile.occupationCategory!.toLowerCase())) return false;
+  }
+
   const genderRestriction = scheme.eligibilityRules?.genderRestriction;
   if (genderRestriction && profile.gender) {
     const norm = genderRestriction.toLowerCase();
@@ -56,6 +84,22 @@ export function passesHardFilters(scheme: Scheme, profile: CitizenProfile): bool
   if (typeof profile.age === 'number') {
     if (typeof ageMin === 'number' && profile.age < ageMin) return false;
     if (typeof ageMax === 'number' && profile.age > ageMax) return false;
+  }
+
+  // If the citizen's entire recorded income band starts above a scheme's
+  // ceiling, it cannot be a plausible match. Bands that straddle the ceiling
+  // stay visible because an exact income was not collected.
+  const incomeMax = scheme.eligibilityRules?.incomeMax;
+  const incomeFloor = INCOME_BAND_FLOOR[profile.incomeBand ?? ''];
+  if (typeof incomeMax === 'number' && incomeFloor !== undefined && incomeFloor > incomeMax) {
+    return false;
+  }
+
+  for (const condition of scheme.eligibilityRules?.additionalConditions ?? []) {
+    const value = (profile as unknown as Record<string, unknown>)[condition.field];
+    if (value !== undefined && value !== null && value !== '' && !evaluateAdditionalCondition(condition, profile as never).passed) {
+      return false;
+    }
   }
 
   return true;
@@ -79,7 +123,22 @@ const INCOME_BAND_CEILING: Record<string, number> = {
   '1l_2_5l': 250000,
   '2_5l_5l': 500000,
   '5l_8l': 800000,
-  above_8l: Infinity
+  above_8l: Infinity,
+  // Legacy profile values written before income bands received stable slugs.
+  '<2.5L': 250000,
+  '2.5L-5L': 500000,
+  '>5L': Infinity
+};
+
+const INCOME_BAND_FLOOR: Record<string, number> = {
+  below_1l: 0,
+  '1l_2_5l': 100001,
+  '2_5l_5l': 250001,
+  '5l_8l': 500001,
+  above_8l: 800001,
+  '<2.5L': 0,
+  '2.5L-5L': 250001,
+  '>5L': 500001
 };
 
 /**
@@ -100,6 +159,35 @@ export function scoreScheme(
   if (profile.occupationCategory && scheme.targetSegments?.includes(profile.occupationCategory)) {
     score += 10;
     matchedCriteria.push(`Matches your occupation category (${profile.occupationCategory})`);
+  }
+
+  const rules = scheme.eligibilityRules;
+  if (typeof profile.age === 'number' && (rules?.ageMin != null || rules?.ageMax != null)) {
+    score += 6;
+    matchedCriteria.push('Your age is within this scheme’s stated age range');
+  }
+
+  if (profile.gender && rules?.genderRestriction && !['all', 'any'].includes(rules.genderRestriction.toLowerCase())) {
+    score += 5;
+    matchedCriteria.push('Your gender matches this scheme’s stated criteria');
+  }
+
+  if (profile.category && rules?.categoryRestriction?.length) {
+    score += 5;
+    matchedCriteria.push('Your social category is included in this scheme’s criteria');
+  }
+
+  if (profile.occupationCategory && rules?.occupationCategory?.length) {
+    score += 5;
+    matchedCriteria.push('Your occupation matches this scheme’s stated criteria');
+  }
+
+  for (const condition of rules?.additionalConditions ?? []) {
+    const value = (profile as unknown as Record<string, unknown>)[condition.field];
+    if (value !== undefined && value !== null && value !== '' && evaluateAdditionalCondition(condition, profile).passed) {
+      score += 4;
+      matchedCriteria.push(`Your ${condition.field.replace(/([A-Z])/g, ' $1').toLowerCase()} matches a scheme requirement`);
+    }
   }
 
   if (citizenState && scheme.state && scheme.state.toLowerCase() === citizenState.toLowerCase()) {
@@ -159,7 +247,10 @@ export function rankSchemes(
     .filter((scheme) => passesHardFilters(scheme, profile))
     .map((scheme) => {
       const { score, matchedCriteria } = scoreScheme(scheme, profile, popularity);
-      return { scheme, score, matchedCriteria };
+      const missingCriteria = generateEligibilityQuestions(scheme.eligibilityRules, profile as never)
+        .filter((question) => !question.prefilled)
+        .map((question) => question.question);
+      return { scheme, score, matchedCriteria, missingCriteria };
     })
     .sort((a, b) => {
       if (b.score !== a.score) return b.score - a.score;

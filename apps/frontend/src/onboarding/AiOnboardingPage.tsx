@@ -6,6 +6,8 @@ import {
   ArrowRight,
   Bot,
   Check,
+  Loader2,
+  Mic,
   HelpCircle,
   PhoneCall,
   Volume2,
@@ -19,6 +21,9 @@ import {
 } from 'lucide-react';
 import { Button } from '../components/ui/button';
 import { Input } from '../components/ui/input';
+import { LanguageSelector } from '../components/ui/LanguageSelector';
+import { apiClient } from '../api/client';
+import { useOptionalAuth } from '../auth/AuthContext';
 import { getAvailableLanguages } from '../i18n/config';
 import { STATES } from '../lib/taxonomy';
 import { cn } from '../lib/utils';
@@ -30,7 +35,8 @@ import {
   type Choice,
   type OnboardingStep
 } from './questions';
-import { markOnboardingSkipped, useOnboarding } from './useOnboarding';
+import { useOnboarding } from './useOnboarding';
+import { useLiveTranslation } from '../translation';
 
 interface PendingConfirmation {
   stepId: string;
@@ -41,6 +47,7 @@ interface PendingConfirmation {
 
 export const AiOnboardingPage: React.FC = () => {
   const { t, i18n } = useTranslation();
+  const auth = useOptionalAuth();
   const navigate = useNavigate();
   const location = useLocation();
   const destination = (location.state as { from?: string } | null)?.from || '/dashboard';
@@ -54,6 +61,8 @@ export const AiOnboardingPage: React.FC = () => {
     setAnswer,
     back,
     next,
+    goToStep,
+    applyExtractedProfile,
     save,
     profileDraft
   } = useOnboarding();
@@ -62,12 +71,20 @@ export const AiOnboardingPage: React.FC = () => {
   const [showSummary, setShowSummary] = useState(false);
   const [showHelpModal, setShowHelpModal] = useState(false);
   const [textInput, setTextInput] = useState('');
+  const [storyInput, setStoryInput] = useState('');
+  const [storyError, setStoryError] = useState(false);
+  const [extractingStory, setExtractingStory] = useState(false);
   const [stateSearch, setStateSearch] = useState('');
   const [simplifiedExplanation, setSimplifiedExplanation] = useState<string | null>(null);
   const [pendingConfirmation, setPendingConfirmation] = useState<PendingConfirmation | null>(null);
+  const [stateOnlyOnboarding, setStateOnlyOnboarding] = useState(false);
   const [autoSpeakEnabled, setAutoSpeakEnabled] = useState(true);
 
   const { say, speaking: isSpeaking, stop } = useSpeak();
+  const { texts: localizedStates } = useLiveTranslation(STATES, {
+    context: 'Indian state and union territory names',
+    enabled: step?.id === 'state'
+  });
   const chatEndRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
 
@@ -130,6 +147,18 @@ export const AiOnboardingPage: React.FC = () => {
     [languages, labelFor, t]
   );
 
+  const summarySpeech = useMemo(() => {
+    const details = steps
+      .filter((item) => item.field && profileDraft[item.field] !== undefined && profileDraft[item.field] !== '')
+      .map((item) => `${t(item.questionKey)}: ${formatDisplayValue(item, profileDraft[item.field!] as string | number)}`);
+    return [t('onboarding.summaryTitle'), ...details, t('onboarding.voiceSummaryPrompt')].join('. ');
+  }, [steps, profileDraft, t, formatDisplayValue]);
+
+  // Read the captured profile back and invite a spoken save or correction.
+  useEffect(() => {
+    if (autoSpeakEnabled && showSummary) say(summarySpeech);
+  }, [autoSpeakEnabled, showSummary, summarySpeech, say]);
+
   /** Prompts confirmation for an extracted or chosen value */
   const promptConfirmation = (val: string | number) => {
     if (!step) return;
@@ -137,6 +166,9 @@ export const AiOnboardingPage: React.FC = () => {
     if (step.id === 'language') {
       // Language switches immediately
       i18n.changeLanguage(String(val));
+      if (auth?.isAuthenticated) {
+        void apiClient.patch('/profile/settings', { preferredLanguage: String(val) }).catch(() => undefined);
+      }
       setAnswer('language', val);
       next();
       return;
@@ -164,8 +196,15 @@ export const AiOnboardingPage: React.FC = () => {
   /** Confirms the pending value and moves to the next question */
   const confirmPendingValue = () => {
     if (!pendingConfirmation || !step) return;
+    const confirmedStepId = pendingConfirmation.stepId;
     setAnswer(pendingConfirmation.stepId, pendingConfirmation.rawValue);
     setPendingConfirmation(null);
+
+    if (stateOnlyOnboarding && confirmedStepId === 'state') {
+      setStateOnlyOnboarding(false);
+      setShowSummary(true);
+      return;
+    }
 
     if (isLast) {
       setShowSummary(true);
@@ -199,6 +238,9 @@ export const AiOnboardingPage: React.FC = () => {
       );
       if (matched) {
         i18n.changeLanguage(matched.code);
+        if (auth?.isAuthenticated) {
+          void apiClient.patch('/profile/settings', { preferredLanguage: matched.code }).catch(() => undefined);
+        }
         setAnswer('language', matched.code);
         next();
       }
@@ -206,7 +248,12 @@ export const AiOnboardingPage: React.FC = () => {
     }
 
     if (step.id === 'state') {
-      const matchedState = matchSpokenState(spoken);
+      const stateChoices = STATES.map((value) => ({ value, label: value }));
+      const stateLabels = Object.fromEntries(
+        STATES.map((value, index) => [value, localizedStates[index] || value])
+      );
+      const matchedState =
+        matchSpokenChoice(spoken, stateChoices, stateLabels) || matchSpokenState(spoken);
       if (matchedState) {
         promptConfirmation(matchedState);
       } else {
@@ -216,7 +263,7 @@ export const AiOnboardingPage: React.FC = () => {
     }
 
     if (step.id === 'age') {
-      const parsed = parseSpokenAgeOrBirthYear(spoken);
+      const parsed = parseSpokenAgeOrBirthYear(spoken, i18n.language);
       if (parsed !== null) {
         promptConfirmation(parsed.age);
       } else {
@@ -247,7 +294,7 @@ export const AiOnboardingPage: React.FC = () => {
     if (!textInput.trim() || !step) return;
 
     if (step.id === 'age') {
-      const parsed = parseSpokenAgeOrBirthYear(textInput);
+      const parsed = parseSpokenAgeOrBirthYear(textInput, i18n.language);
       if (parsed !== null) {
         promptConfirmation(parsed.age);
       }
@@ -258,28 +305,56 @@ export const AiOnboardingPage: React.FC = () => {
     setTextInput('');
   };
 
+  /** Let someone describe their situation naturally, then review every extracted field. */
+  const extractStory = async (spokenStory = storyInput) => {
+    if (spokenStory.trim().length < 8 || extractingStory) return;
+    setStoryError(false);
+    setExtractingStory(true);
+    try {
+      const response = await apiClient.post('/profile/extract-story', {
+        story: spokenStory.trim(),
+        language: i18n.language
+      });
+      const extracted = response.data?.data?.profile;
+      if (!extracted || typeof extracted !== 'object') throw new Error('Profile was not returned');
+      applyExtractedProfile(extracted);
+      setStoryInput('');
+
+      if (!extracted.currentState) {
+        const stateStep = steps.findIndex((item) => item.id === 'state');
+        if (stateStep >= 0) goToStep(stateStep);
+      } else {
+        setShowSummary(true);
+      }
+    } catch {
+      setStoryError(true);
+    } finally {
+      setExtractingStory(false);
+    }
+  };
+
   /** Provide simpler rephrased explanation */
   const handleExplainSimpler = () => {
     if (!step) return;
     let simpleText = '';
     switch (step.id) {
       case 'state':
-        simpleText = 'Government schemes differ by state. Tell us where you currently live so we show schemes you can actually claim in your area.';
+        simpleText = t('onboarding.simpleState');
         break;
       case 'age':
-        simpleText = 'Certain schemes are for youth, children, or senior citizens. You can say your age or the year you were born.';
+        simpleText = t('onboarding.simpleAge');
         break;
       case 'occupation':
-        simpleText = 'Are you a farmer, student, small business owner, or looking for a job? Tell us what you do so we find schemes designed for your work.';
+        simpleText = t('onboarding.simpleOccupation');
         break;
       case 'income':
-        simpleText = 'Many government benefits have an income limit. Choose the range that best matches your family total yearly income.';
+        simpleText = t('onboarding.simpleIncome');
         break;
       case 'category':
-        simpleText = 'Several schemes have reserved quotas or fee waivers for specific social categories (OBC, SC, ST, EWS). You can skip this if you prefer.';
+        simpleText = t('onboarding.simpleCategory');
         break;
       default:
-        simpleText = noteText || 'This detail helps BharatAssist AI filter out schemes you might not qualify for.';
+        simpleText = noteText || t('onboarding.simpleFallback');
     }
     setSimplifiedExplanation(simpleText);
     if (autoSpeakEnabled) {
@@ -297,18 +372,52 @@ export const AiOnboardingPage: React.FC = () => {
     }
   };
 
-  /** Skip all */
+  /** Save or revise the review using a short spoken answer or another story. */
+  const handleSummaryVoice = (spoken: string) => {
+    const answer = spoken.toLocaleLowerCase(i18n.language).normalize('NFKC');
+    const affirmative = /\b(yes|yeah|yep|correct|save|confirm|okay|ok)\b|हाँ|हां|ठीक|सही|बचाएं|पुष्टि|ಹೌದು|ಸರಿ|ಉಳಿಸಿ|ஆம்|சரி|சேமி|అవును|సరే|దాచు|അതെ|ശരി|സംരക്ഷി|होय|बरोबर|जतन|હા|સાચું|સાચવો|হ্যাঁ|ঠিক|সংরক্ষণ|ਹਾਂ|ਠੀਕ|ਸੁਰੱਖਿਅਤ|ہاں|ٹھیک|محفوظ/iu.test(answer);
+    if (affirmative) {
+      void handleFinalSave();
+      return;
+    }
+    if (spoken.trim().length >= 8) {
+      // A correction can be spoken as a fresh story; extracted facts merge
+      // over the visible draft and are read back for confirmation again.
+      void extractStory(spoken);
+      return;
+    }
+    say(t('onboarding.voiceSummaryRetry'));
+  };
+
+  /** Let a citizen skip optional questions while preserving required location. */
   const handleSkipAll = () => {
-    markOnboardingSkipped();
-    navigate(destination, { replace: true });
+    if (profileDraft.currentState) {
+      setShowSummary(true);
+      return;
+    }
+    const stateStep = steps.findIndex((item) => item.id === 'state');
+    if (stateStep >= 0) {
+      setStateOnlyOnboarding(true);
+      setShowSummary(false);
+      setPendingConfirmation(null);
+      goToStep(stateStep);
+    }
   };
 
   // Filtered states for state picker
   const filteredStates = useMemo(() => {
-    if (!stateSearch.trim()) return STATES.slice(0, 8);
+    if (!stateSearch.trim()) return STATES.slice(0, 8).map((value) => ({
+      value,
+      label: localizedStates[STATES.indexOf(value)] || value
+    }));
     const q = stateSearch.toLowerCase();
-    return STATES.filter((s) => s.toLowerCase().includes(q));
-  }, [stateSearch]);
+    return STATES.flatMap((value, index) => {
+      const label = localizedStates[index] || value;
+      return value.toLowerCase().includes(q) || label.toLowerCase().includes(q)
+        ? [{ value, label }]
+        : [];
+    });
+  }, [stateSearch, localizedStates]);
 
   return (
     <div className="flex min-h-screen min-h-dvh flex-col bg-paper">
@@ -330,11 +439,12 @@ export const AiOnboardingPage: React.FC = () => {
           <div className="flex items-center gap-2">
             <span className="inline-flex items-center gap-1.5 rounded-full bg-sanction/10 px-3 py-1 font-mono text-micro font-semibold text-sanction">
               <Sparkles className="h-3.5 w-3.5" />
-              AI Assistant Setup
+              {t('onboarding.aiTitle')}
             </span>
           </div>
 
           <div className="flex items-center gap-2">
+            <LanguageSelector variant="compact" />
             <Button
               variant="ghost"
               size="icon"
@@ -342,8 +452,8 @@ export const AiOnboardingPage: React.FC = () => {
                 if (autoSpeakEnabled && isSpeaking) stop();
                 setAutoSpeakEnabled(!autoSpeakEnabled);
               }}
-              title={autoSpeakEnabled ? 'Mute auto-speech' : 'Enable auto-speech'}
-              aria-label={autoSpeakEnabled ? 'Mute auto-speech' : 'Enable auto-speech'}
+              title={autoSpeakEnabled ? t('onboarding.muteSpeech') : t('onboarding.enableSpeech')}
+              aria-label={autoSpeakEnabled ? t('onboarding.muteSpeech') : t('onboarding.enableSpeech')}
               className="text-ink-2 hover:text-ink"
             >
               {autoSpeakEnabled ? (
@@ -417,7 +527,7 @@ export const AiOnboardingPage: React.FC = () => {
                 {/* Simplified explanation card */}
                 {simplifiedExplanation && (
                   <div className="mt-3 rounded-lg border border-sanction-edge bg-sanction-tint p-3 text-[0.875rem] text-sanction">
-                    <p className="font-medium">Simple explanation:</p>
+                    <p className="font-medium">{t('onboarding.simpleExplanation')}</p>
                     <p className="mt-1 text-ink">{simplifiedExplanation}</p>
                   </div>
                 )}
@@ -459,7 +569,7 @@ export const AiOnboardingPage: React.FC = () => {
                       })}
                     </p>
                     <p className="mt-1 text-xs text-ink-2">
-                      Please confirm if this is what you meant before we continue.
+                      {t('onboarding.confirmQuestion')}
                     </p>
 
                     <div className="mt-4 flex flex-wrap gap-3">
@@ -489,6 +599,67 @@ export const AiOnboardingPage: React.FC = () => {
             {/* -------------------- Interactive Input Modes -------------------- */}
             {!pendingConfirmation && step && (
               <div className="space-y-4 pt-2">
+                {step.id === 'name' && (
+                  <section className="rounded-2xl border border-sanction-edge bg-sanction-tint/40 p-4 sm:p-5">
+                    <div className="flex items-start gap-3">
+                      <div className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-sanction text-white">
+                        <Mic className="h-5 w-5" aria-hidden="true" />
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <h3 className="font-display text-[1rem] font-semibold text-ink">
+                          {t('onboarding.aiTitle')}
+                        </h3>
+                        <p className="mt-1 text-[0.875rem] leading-relaxed text-ink-2">
+                          {t('onboarding.aiDesc')}
+                        </p>
+                      </div>
+                    </div>
+                    <div className="mt-4 flex items-end gap-2">
+                      <textarea
+                        value={storyInput}
+                        onChange={(event) => {
+                          setStoryInput(event.target.value);
+                          setStoryError(false);
+                        }}
+                        rows={3}
+                        maxLength={3000}
+                        placeholder={t('onboarding.storyPlaceholder')}
+                        className="min-w-0 flex-1 resize-y rounded-xl border border-rule-strong bg-surface px-3 py-3 text-[1rem] leading-relaxed text-ink outline-none placeholder:text-ink-4 focus:border-sanction focus:ring-4 focus:ring-sanction/12"
+                      />
+                      <MicButton
+                        size="lg"
+                        showTranscript
+                        showPrivacyNotice
+                        onResult={(spoken) => {
+                          const completeStory = `${storyInput}${storyInput ? ' ' : ''}${spoken}`.trim();
+                          setStoryInput(completeStory);
+                          setStoryError(false);
+                          // Stop asking a non-reader to find a separate submit
+                          // button after they have finished speaking.
+                          void extractStory(completeStory);
+                        }}
+                      />
+                    </div>
+                    <p className="mt-2 text-[0.75rem] leading-relaxed text-ink-3">
+                      {t('onboarding.storyPrivacy')}
+                    </p>
+                    {storyError && (
+                      <p role="alert" className="mt-2 text-[0.8125rem] text-seal">
+                        {t('onboarding.storyError')}
+                      </p>
+                    )}
+                    <Button
+                      type="button"
+                      className="mt-3 min-h-11 w-full sm:w-auto"
+                      disabled={storyInput.trim().length < 8 || extractingStory}
+                      onClick={() => void extractStory()}
+                    >
+                      {extractingStory && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                      {extractingStory ? t('common.working') : t('onboarding.storyExtract')}
+                    </Button>
+                  </section>
+                )}
+
                 {/* 1. Categorical / Choice Options */}
                 {step.kind === 'choice' && step.choices && (
                   <div
@@ -562,14 +733,14 @@ export const AiOnboardingPage: React.FC = () => {
                       />
                     </div>
                     <div className="flex flex-wrap gap-2">
-                      {filteredStates.map((st) => (
+                      {filteredStates.map(({ value, label }) => (
                         <button
-                          key={st}
+                          key={value}
                           type="button"
-                          onClick={() => promptConfirmation(st)}
+                          onClick={() => promptConfirmation(value)}
                           className="rounded-lg border border-rule-strong bg-paper px-3 py-2 text-xs font-medium text-ink transition-colors hover:border-sanction hover:bg-sanction-tint hover:text-sanction"
                         >
-                          {st}
+                          {label}
                         </button>
                       ))}
                     </div>
@@ -590,14 +761,14 @@ export const AiOnboardingPage: React.FC = () => {
                       placeholder={
                         step.placeholderKey
                           ? t(step.placeholderKey)
-                          : 'Speak via microphone or type your answer…'
+                          : t('onboarding.inputPlaceholder')
                       }
                       className="border-none bg-transparent shadow-none focus-visible:ring-0 text-[0.9375rem]"
                     />
 
                     {/* Speech input with visual cue */}
                     <div className="flex items-center gap-1.5 shrink-0">
-                      <MicButton onResult={handleVoiceInput} />
+                      <MicButton showTranscript showPrivacyNotice onResult={handleVoiceInput} />
                       {textInput.trim() && (
                         <Button type="submit" size="sm" className="h-9 px-3">
                           <ArrowRight className="h-4 w-4" />
@@ -663,6 +834,7 @@ export const AiOnboardingPage: React.FC = () => {
                             const targetIdx = steps.findIndex((x) => x.id === s.id);
                             if (targetIdx >= 0) {
                               setPendingConfirmation(null);
+                              goToStep(targetIdx);
                             }
                           }}
                           className="text-xs text-sanction hover:bg-sanction/10"
@@ -677,6 +849,10 @@ export const AiOnboardingPage: React.FC = () => {
 
               {/* Confirmation Action */}
               <div className="mt-6 flex flex-col gap-3">
+                <div className="flex flex-col items-center gap-2 rounded-xl border border-sanction-edge bg-sanction-tint/40 p-4">
+                  <p className="text-center text-sm text-ink-2">{t('onboarding.voiceSummaryPrompt')}</p>
+                  <MicButton size="lg" showTranscript showPrivacyNotice onResult={handleSummaryVoice} />
+                </div>
                 <Button
                   onClick={handleFinalSave}
                   disabled={save.isPending}
@@ -707,7 +883,7 @@ export const AiOnboardingPage: React.FC = () => {
               className="inline-flex items-center gap-1 hover:text-ink"
             >
               <ArrowLeft className="h-3 w-3" />
-              Previous question
+              {t('onboarding.previousQuestion')}
             </button>
           ) : (
             <span />
@@ -747,7 +923,7 @@ export const AiOnboardingPage: React.FC = () => {
                     {t('onboarding.cscOption')}
                   </p>
                   <p className="text-micro text-ink-3">
-                    Visit any official Gram Panchayat Seva Kendra or CSC kiosk for guided operator assistance.
+                    {t('onboarding.cscDescription')}
                   </p>
                 </div>
               </div>
@@ -759,7 +935,7 @@ export const AiOnboardingPage: React.FC = () => {
                     {t('onboarding.volunteerOption')}
                   </p>
                   <p className="text-micro text-ink-3">
-                    Contact your local Asha worker, Gram Sevak, or village volunteer.
+                    {t('onboarding.volunteerDescription')}
                   </p>
                 </div>
               </div>
@@ -768,10 +944,10 @@ export const AiOnboardingPage: React.FC = () => {
                 <PhoneCall className="mt-0.5 h-4 w-4 shrink-0 text-seal" />
                 <div>
                   <p className="font-semibold text-xs text-ink">
-                    {t('onboarding.helplineOption')}
+                    {t('onboarding.officialContactOption')}
                   </p>
                   <p className="text-micro text-ink-3">
-                    Toll-free 24x7 voice support for government welfare entitlements.
+                    {t('onboarding.officialContactDescription')}
                   </p>
                 </div>
               </div>

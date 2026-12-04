@@ -35,7 +35,22 @@ const run = async () => {
     if (!versionArg) {
       const history = await getVersionHistory(scheme._id);
       logger.info(
-        { scheme: scheme.name, versions: history.map((v) => ({ versionNumber: v.versionNumber, changedBy: v.changedBy, changedFields: v.changedFields, diffSummary: v.diffSummary, createdAt: v.createdAt })) },
+        {
+          scheme: scheme.name,
+          versions: history.map((v: {
+            versionNumber: number;
+            changedBy: string;
+            changedFields: string[];
+            diffSummary: string;
+            createdAt: Date | string;
+          }) => ({
+            versionNumber: v.versionNumber,
+            changedBy: v.changedBy,
+            changedFields: v.changedFields,
+            diffSummary: v.diffSummary,
+            createdAt: v.createdAt
+          }))
+        },
         'Version history (pass a version number as the second argument to roll back)'
       );
       return;

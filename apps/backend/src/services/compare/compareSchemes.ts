@@ -15,6 +15,7 @@ export interface SchemeComparisonColumn {
   applicationDeadline: string | null;
   applicationMode: 'online' | 'offline' | 'both';
   officialPortalUrl: string;
+  dataReviewStatus?: 'verified' | 'needs_review';
 }
 
 export interface SchemeComparisonResult {
@@ -97,7 +98,8 @@ export function compareSchemesList(schemes: Scheme[]): SchemeComparisonResult {
       benefitType: scheme.benefitType,
       applicationDeadline: scheme.deadline ? new Date(scheme.deadline).toISOString() : 'Rolling / Open',
       applicationMode: scheme.applicationMode,
-      officialPortalUrl: scheme.officialPortalUrl
+      officialPortalUrl: scheme.officialPortalUrl,
+      dataReviewStatus: scheme.dataReviewStatus
     };
   });
 

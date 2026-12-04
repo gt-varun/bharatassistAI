@@ -9,6 +9,7 @@
 
 /** Left in English wherever they appear — they are proper names or acronyms. */
 export const PROTECTED_TERMS = [
+  'BharatAssist',
   'BharatAssist AI',
   'Aadhaar',
   'PAN',
@@ -33,6 +34,16 @@ export const PROTECTED_TERMS = [
  * reading oddly, so the runner treats a placeholder mismatch as a hard failure.
  */
 export const PLACEHOLDER_PATTERN = /\{\{[a-zA-Z0-9_]+\}\}/g;
+
+const LANGUAGE_NAMES: Record<string, string> = {
+  bn: 'Bengali', gu: 'Gujarati', hi: 'Hindi', kn: 'Kannada', ml: 'Malayalam',
+  mr: 'Marathi', pa: 'Punjabi', ta: 'Tamil', te: 'Telugu', ur: 'Urdu'
+};
+
+export function languageName(languageCode: string): string {
+  const code = languageCode.split('-')[0].toLowerCase();
+  return LANGUAGE_NAMES[code] ?? languageCode;
+}
 
 export function extractPlaceholders(text: string): string[] {
   return (text.match(PLACEHOLDER_PATTERN) ?? []).sort();
@@ -74,13 +85,16 @@ export function glossaryInstruction(targetLang: string): string {
     'You are translating the interface of an Indian government scheme register.',
     'The reader is a citizen, often reading on a phone, often not a fluent English speaker.',
     'Use plain, respectful, everyday language — not literary or bureaucratic register.',
+    `Target language: ${languageName(targetLang)} (${targetLang}).`,
     '',
     'Hard rules:',
     `1. Leave these exactly as they are: ${PROTECTED_TERMS.join(', ')}.`,
     '2. Preserve every {{placeholder}} character-for-character. Do not translate what is inside the braces.',
     '3. Keep ₹ amounts, digits and dates as they are.',
-    '4. Return only the translation. No quotes, no notes, no alternatives.',
-    overrideLines ? `5. Use these established renderings:\n${overrideLines}` : ''
+    '4. Do not add quotes, notes, or alternatives. Follow the exact output format requested by the provider.',
+    '5. Bracketed context annotations in the input are guidance only; do not translate or repeat them in the output.',
+    '6. Preserve every token matching __BA_PH_[0-9]+__ exactly when it appears in the input; never invent or add one.',
+    overrideLines ? `7. Use these established renderings:\n${overrideLines}` : ''
   ]
     .filter(Boolean)
     .join('\n');

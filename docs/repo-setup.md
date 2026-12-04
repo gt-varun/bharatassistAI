@@ -29,7 +29,7 @@ bharatassist-ai/
 - Agree on package manager (pnpm/yarn workspaces recommended for monorepo) and lockfile discipline.
 
 ### 1.2 Environment & Secrets
-- `.env.example` at repo root and per-app, listing (without real values): `MONGODB_URI`, `JWT_SECRET`, `JWT_REFRESH_SECRET`, `CLOUDINARY_URL`, `GEMINI_API_KEY`, `FRONTEND_URL`, `PORT`.
+- `.env.example` at repo root and per-app, listing (without real values): `DATABASE_URL`, `JWT_SECRET`, `JWT_REFRESH_SECRET`, `CLOUDINARY_URL`, `GEMINI_API_KEY`, `FRONTEND_URL`, `PORT`.
 - Decide where real secrets live (Vercel/Render environment variable dashboards) — never committed.
 
 ### 1.3 Shared Type Contracts
@@ -44,7 +44,7 @@ Lock these down early — they are the contract every feature-owner builds again
 
 ### 1.4 Base Backend Scaffolding
 - Express app with: centralized error-handling middleware, request validation layer, JWT auth middleware (access + refresh token verification), consistent API response envelope (`{ success, data, error }`), CORS locked to frontend origin, rate limiting on auth/OTP routes.
-- MongoDB Atlas connection module + base Mongoose (or equivalent) schema conventions matching `shared-types`.
+- PostgreSQL connection module + SQL tables/indexes matching the payloads in `shared-types`.
 - Route folder convention (one folder per module: `auth/`, `schemes/`, `eligibility/`, `checklist/`, `assistant/`, `profile/`) so 4 people can work in parallel without touching each other's files.
 
 ### 1.5 Base Frontend Scaffolding
@@ -62,7 +62,7 @@ Lock these down early — they are the contract every feature-owner builds again
 ### 1.7 CI & Branching
 - Branch strategy: `main` (protected), feature branches `feature/<module-name>`, PR review required before merge.
 - CI on PR: lint, type-check, build both apps.
-- Seed script for a small set of sample schemes in MongoDB so all 4 people can develop against real-shaped data from day one.
+- Seed script for a small set of sample schemes in PostgreSQL so all 4 people can develop against real-shaped data from day one.
 
 ### 1.8 Definition of "Foundation Done"
 Foundation is complete when: repo structure exists, shared types are merged, a logged-in test user can hit a protected route, one sample scheme can be fetched from DB → API → frontend end-to-end, and i18n renders at least one string in 2 languages. That vertical slice proves the whole stack is wired before 4 people fan out.

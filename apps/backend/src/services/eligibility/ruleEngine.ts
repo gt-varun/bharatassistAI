@@ -18,7 +18,7 @@ import {
 export type EvaluationInput = Partial<Omit<CitizenProfile, '_id'>> & {
   income?: number | null;
   /**
-   * Profiles arriving from Mongoose `.lean()` carry an ObjectId `_id`. The
+   * Profiles arriving from the database carry a 24-character string `_id`. The
    * engine reads only domain fields, so the identifier is accepted in
    * whatever shape it comes and never inspected.
    */
@@ -48,7 +48,7 @@ function resolveIncome(input: EvaluationInput): IncomeRange | null {
 /**
  * Evaluates an additional generic condition against the citizen's input data.
  */
-function evaluateAdditionalCondition(
+export function evaluateAdditionalCondition(
   condition: AdditionalCondition,
   input: EvaluationInput
 ): { passed: boolean; missing: boolean; message: string } {
@@ -67,9 +67,16 @@ function evaluateAdditionalCondition(
 
   switch (operator) {
     case 'equals': {
-      const isMatch = typeof userVal === 'string' && typeof value === 'string'
-        ? userVal.trim().toLowerCase() === value.trim().toLowerCase()
-        : userVal === value;
+      const normalizedUserVal = typeof value === 'boolean' && typeof userVal === 'string'
+        ? (userVal.trim().toLowerCase() === 'true'
+          ? true
+          : userVal.trim().toLowerCase() === 'false'
+            ? false
+            : userVal)
+        : userVal;
+      const isMatch = typeof normalizedUserVal === 'string' && typeof value === 'string'
+        ? normalizedUserVal.trim().toLowerCase() === value.trim().toLowerCase()
+        : normalizedUserVal === value;
       return {
         passed: isMatch,
         missing: false,
@@ -180,9 +187,9 @@ export function evaluateEligibility(
 
   if (!rules || Object.keys(rules).length === 0) {
     return {
-      status: 'eligible',
-      reasons: ['No specific eligibility restrictions recorded for this scheme.'],
-      missingRequirements: []
+      status: 'partially_eligible',
+      reasons: [],
+      missingRequirements: ['Eligibility requirements have not been structured for this scheme yet. Check the official source.']
     };
   }
 

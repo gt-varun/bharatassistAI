@@ -102,7 +102,15 @@ router.post(
       };
 
       // Run deterministic rule engine
-      const evalResult = evaluateEligibility(scheme.eligibilityRules, mergedInput);
+      const evalResult = scheme.dataReviewStatus === 'needs_review'
+        ? {
+            status: 'partially_eligible' as const,
+            reasons: [],
+            missingRequirements: [
+              'The official scheme record has not been reviewed and its eligibility rules are not yet confirmed.'
+            ]
+          }
+        : evaluateEligibility(scheme.eligibilityRules, mergedInput);
 
       // Search alternative schemes if not fully eligible
       let alternativeSchemes: AlternativeSchemeRecommendation[] = [];

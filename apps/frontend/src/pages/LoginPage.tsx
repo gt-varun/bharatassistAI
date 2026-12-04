@@ -1,12 +1,13 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { ArrowLeft, ArrowRight, Bookmark, BellRing, ListChecks, Search, Eye, EyeOff } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Bookmark, BellRing, ListChecks, Search, Eye, EyeOff, Fingerprint } from 'lucide-react';
 import { useAuth } from '../auth/AuthContext';
 import { Button } from '../components/ui/button';
 import { Input } from '../components/ui/input';
 import { LanguageSelector } from '../components/ui/LanguageSelector';
 import { cn } from '../lib/utils';
+import { MicButton } from '../voice';
 
 type Method = 'otp' | 'password';
 
@@ -23,6 +24,34 @@ function readableError(err: unknown, fallback: string): string {
   return message || fallback;
 }
 
+/** Speech recognition commonly returns a phone/OTP as localized digits or words. */
+function digitsFromSpeech(transcript: string): string {
+  const localizedDigits = '०१२३४५६७८९০১২৩৪৫৬৭৮৯૦૧૨૩૪૫૬૭૮૯૦੧੨੩੪੫੬੭੮੯૦୧୨୩୪୫୬୭୮୯௦௧௨௩௪௫௬௭௮௯౦౧౨౩౪౫౬౭౮౯೦೧೨೩೪೫೬೭೮೯൦൧൨൩൪൫൬൭൮൯٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹';
+  let value = '';
+  for (const char of transcript) {
+    const digit = localizedDigits.indexOf(char);
+    if (digit >= 0) value += String(digit % 10);
+    else if (/\d/.test(char)) value += char;
+  }
+  if (value) return value;
+
+  const words: Record<string, string> = {};
+  const digitWords = [
+    ['zero', 'oh', 'शून्य', 'শূন্য', 'શૂન્ય', 'ਸਿਫ਼ਰ', 'ਸੁੰਨ', 'صفر', 'ಸೊನ್ನೆ', 'பூஜ்ஜியம்', 'సున్నా', 'പൂജ്യം'],
+    ['one', 'एक', 'એક', 'এক', 'ਇੱਕ', 'ایک', 'ಒಂದು', 'ஒன்று', 'ఒకటి', 'ഒന്ന്'],
+    ['two', 'दो', 'दोन', 'দুই', 'બે', 'ਦੋ', 'دو', 'ಎರಡು', 'இரண்டு', 'రెండు', 'രണ്ട്'],
+    ['three', 'तीन', 'ત્રણ', 'তিন', 'ਤਿੰਨ', 'تین', 'ಮೂರು', 'மூன்று', 'మూడు', 'മൂന്ന്'],
+    ['four', 'चार', 'ચાર', 'চার', 'ਚਾਰ', 'چار', 'ನಾಲ್ಕು', 'நான்கு', 'నాలుగు', 'നാല്'],
+    ['five', 'पाँच', 'पांच', 'पाच', 'પાંચ', 'পাঁচ', 'ਪੰਜ', 'پانچ', 'ಐದು', 'ஐந்து', 'ఐదు', 'അഞ്ച്'],
+    ['six', 'छह', 'सहा', 'છ', 'ছয়', 'ছয়', 'ਛੇ', 'چھ', 'ಆರು', 'ஆறு', 'ఆరు', 'ആറ്'],
+    ['seven', 'सात', 'સાત', 'সাত', 'ਸੱਤ', 'سات', 'ಏಳು', 'ஏழு', 'ఏడు', 'ഏഴ്'],
+    ['eight', 'आठ', 'આઠ', 'আট', 'ਅੱਠ', 'آٹھ', 'ಎಂಟು', 'எட்டு', 'ఎనిమిది', 'എട്ട്'],
+    ['nine', 'नौ', 'नऊ', 'નવ', 'নয়', 'নয়', 'ਨੌਂ', 'نو', 'ಒಂಬತ್ತು', 'ஒன்பது', 'తొమ్మిది', 'ഒമ്പത്']
+  ];
+  digitWords.forEach((aliases, digit) => aliases.forEach((word) => { words[word] = String(digit); }));
+  return transcript.toLocaleLowerCase().split(/[\s,.-]+/).map((word) => words[word] ?? '').join('');
+}
+
 export const LoginPage: React.FC = () => {
   const { t } = useTranslation();
   const navigate = useNavigate();
@@ -30,6 +59,10 @@ export const LoginPage: React.FC = () => {
   const {
     requestOtp,
     signInWithOtp,
+    signInWithPasskey,
+    signInWithPasskeyOnly,
+    signUpWithPasskey,
+    registerPasskey,
     signInWithPassword,
     registerWithPassword,
     requestPasswordReset,
@@ -44,6 +77,7 @@ export const LoginPage: React.FC = () => {
   const [phone, setPhone] = useState('');
   const [otp, setOtp] = useState('');
   const [otpSent, setOtpSent] = useState(false);
+  const [savePasskey, setSavePasskey] = useState(false);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [isRegister, setIsRegister] = useState(false);
@@ -116,6 +150,24 @@ export const LoginPage: React.FC = () => {
     }
   };
 
+  const usePasskey = async () => {
+    setError(''); setBusy(true);
+    try { await signInWithPasskey(phone); navigate(from, { replace: true }); }
+    catch (err) { setError(readableError(err, 'Passkey sign-in failed. Try a code instead.')); }
+    finally { setBusy(false); }
+  };
+
+  const enterWithPasskey = async (createAccount: boolean) => {
+    setError(''); setBusy(true);
+    try {
+      if (createAccount) await signUpWithPasskey();
+      else await signInWithPasskeyOnly();
+      navigate(from, { replace: true });
+    } catch (err) {
+      setError(readableError(err, createAccount ? 'Passkey signup failed. Try again or use phone verification.' : 'No matching passkey was found. Create an account or use phone verification.'));
+    } finally { setBusy(false); }
+  };
+
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
@@ -142,6 +194,10 @@ export const LoginPage: React.FC = () => {
           return;
         }
         await signInWithOtp(phone, otp);
+        if (savePasskey) {
+          try { await registerPasskey(); setNotice('This phone can now sign in with its fingerprint or screen lock.'); }
+          catch { setNotice('Sign-in worked. Passkey setup was not completed; you can try again later.'); }
+        }
       } else {
         if (isRegister) {
           await registerWithPassword(email, password);
@@ -226,7 +282,24 @@ export const LoginPage: React.FC = () => {
               ))}
             </div>
 
+            {resetStage === 'off' && method === 'otp' && (
+              <p className="mt-3 text-[0.8125rem] leading-relaxed text-ink-3">
+                {t('login.voicePrivacy')}
+              </p>
+            )}
+
             <form onSubmit={submit} className="mt-5 space-y-4">
+              {resetStage === 'off' && method === 'otp' && !otpSent && (
+                <div className="space-y-2">
+                  <Button type="button" variant="outline" className="w-full" disabled={busy} onClick={() => void enterWithPasskey(false)}>
+                    <Fingerprint className="h-4 w-4" /> {t('login.passkeySignIn', 'Sign in with fingerprint or screen lock')}
+                  </Button>
+                  <Button type="button" variant="outline" className="w-full" disabled={busy} onClick={() => void enterWithPasskey(true)}>
+                    <Fingerprint className="h-4 w-4" /> {t('login.passkeySignUp', 'Create account with fingerprint or screen lock')}
+                  </Button>
+                  <p className="text-center text-xs text-ink-3">{t('login.passkeyHelp', 'Your phone verifies you. BharatAssist never sees your fingerprint or unlock pattern.')}</p>
+                </div>
+              )}
               {resetStage !== 'off' ? (
                 <>
                   <p className="text-[0.875rem] leading-relaxed text-ink-2">
@@ -240,7 +313,7 @@ export const LoginPage: React.FC = () => {
                       autoComplete="email"
                       value={email}
                       onChange={(e) => setEmail(e.target.value)}
-                      placeholder="you@example.com"
+                      placeholder={t('auth.emailLabel')}
                     />
                   ) : (
                     <>
@@ -290,31 +363,64 @@ export const LoginPage: React.FC = () => {
                 </>
               ) : method === 'otp' ? (
                 <>
-                  <Input
-                    label={t('login.mobileLabel')}
-                    type="tel"
-                    inputMode="numeric"
-                    autoComplete="tel"
-                    value={phone}
-                    onChange={(e) => setPhone(e.target.value)}
-                    placeholder="98450 00000"
-                    disabled={otpSent}
-                    hint={otpSent ? undefined : t('login.mobileHint')}
-                  />
+                  <div className="space-y-3">
+                    <Input
+                      label={t('login.mobileLabel')}
+                      type="tel"
+                      inputMode="numeric"
+                      autoComplete="tel"
+                      value={phone}
+                      onChange={(e) => setPhone(e.target.value)}
+                      placeholder="98450 00000"
+                      disabled={otpSent}
+                      hint={otpSent ? undefined : t('login.mobileHint')}
+                    />
+                    {!otpSent && (
+                      <MicButton
+                        size="lg"
+                        className="w-full"
+                        showTranscript
+                        showPrivacyNotice
+                        onResult={(transcript) => {
+                          const digits = digitsFromSpeech(transcript).slice(-10);
+                          if (digits) setPhone(digits);
+                        }}
+                      />
+                    )}
+                  </div>
+
+                  {phone.replace(/\D/g, '').length >= 10 && (
+                    <Button type="button" variant="outline" className="w-full" disabled={busy} onClick={() => void usePasskey()}>
+                      <Fingerprint className="h-4 w-4" /> Use this phone’s fingerprint or screen lock
+                    </Button>
+                  )}
 
                   {otpSent && (
                     <div className="animate-rise-in space-y-2">
-                      <Input
-                        ref={otpRef}
-                        label={t('login.otpLabel')}
-                        inputMode="numeric"
-                        autoComplete="one-time-code"
-                        maxLength={6}
-                        value={otp}
-                        onChange={(e) => setOtp(e.target.value.replace(/\D/g, ''))}
-                        placeholder="······"
-                        className="font-mono text-lg tracking-[0.4em]"
-                      />
+                      <label className="flex items-center gap-2 text-sm text-ink-2">
+                        <input type="checkbox" checked={savePasskey} onChange={(event) => setSavePasskey(event.target.checked)} />
+                        Set up fingerprint or screen lock on this phone
+                      </label>
+                      <div className="space-y-3">
+                        <Input
+                          ref={otpRef}
+                          className="font-mono text-lg tracking-[0.4em]"
+                          label={t('login.otpLabel')}
+                          inputMode="numeric"
+                          autoComplete="one-time-code"
+                          maxLength={6}
+                          value={otp}
+                          onChange={(e) => setOtp(e.target.value.replace(/\D/g, ''))}
+                          placeholder="······"
+                        />
+                        <MicButton
+                          size="lg"
+                          className="w-full"
+                          showTranscript
+                          showPrivacyNotice
+                          onResult={(transcript) => setOtp(digitsFromSpeech(transcript).slice(0, 6))}
+                        />
+                      </div>
                       <div className="flex items-center justify-between">
                         <button
                           type="button"
@@ -349,7 +455,7 @@ export const LoginPage: React.FC = () => {
                     autoComplete="email"
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
-                    placeholder="you@example.com"
+                    placeholder={t('auth.emailLabel')}
                   />
                   <div className="relative">
                     <Input

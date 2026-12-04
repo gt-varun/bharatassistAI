@@ -146,6 +146,7 @@ export async function findAlternativeSchemes(
       (failedId && candId === failedId) ||
       (failedSlug && candSlug === failedSlug) ||
       candidate.status === 'closed' ||
+      candidate.dataReviewStatus === 'needs_review' ||
       seenSchemeIds.has(candId || candSlug)
     ) {
       continue;

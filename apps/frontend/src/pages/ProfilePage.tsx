@@ -12,7 +12,7 @@ import { Label } from '../components/ui/label';
 import { EmptyState } from '../components/ui/EmptyState';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../components/ui/select';
 import { useAuth } from '../auth/AuthContext';
-import { useCitizenProfile } from '../hooks/useCitizenProfile';
+import { PROFILE_QUERY_KEY, useCitizenProfile } from '../hooks/useCitizenProfile';
 import { INCOME_BANDS, SEGMENTS, STATES } from '../lib/taxonomy';
 
 type Draft = Partial<CitizenProfile>;
@@ -27,6 +27,7 @@ const OPTIONAL_FIELDS: (keyof CitizenProfile)[] = [
   'educationLevel',
   'category',
   'disabilityStatus',
+  'parentIncomeTaxPayer',
   'maritalStatus',
   'landOwnershipAcres',
   'businessType'
@@ -66,8 +67,9 @@ export const ProfilePage: React.FC = () => {
       const res = await apiClient.put('/profile', next);
       return res.data?.data as CitizenProfile;
     },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['profile'] });
+    onSuccess: (updated) => {
+      queryClient.setQueryData(PROFILE_QUERY_KEY, updated);
+      void queryClient.invalidateQueries({ queryKey: ['dashboard-recommendations'] });
       setSaved(true);
       window.setTimeout(() => setSaved(false), 3000);
     }
@@ -290,6 +292,22 @@ export const ProfilePage: React.FC = () => {
                 <SelectContent>
                   <SelectItem value="true">{t('profile.disabilityYes')}</SelectItem>
                   <SelectItem value="false">{t('profile.disabilityNo')}</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+
+            <div className="space-y-1.5">
+              <Label htmlFor="profile-parent-tax">{t('profile.parentIncomeTaxPayer')}</Label>
+              <Select
+                value={draft.parentIncomeTaxPayer === null || draft.parentIncomeTaxPayer === undefined ? '' : String(draft.parentIncomeTaxPayer)}
+                onValueChange={(v) => set('parentIncomeTaxPayer', v === 'true')}
+              >
+                <SelectTrigger id="profile-parent-tax" className="h-11">
+                  <SelectValue placeholder={t('profile.optional')} />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="true">{t('profile.yes')}</SelectItem>
+                  <SelectItem value="false">{t('profile.no')}</SelectItem>
                 </SelectContent>
               </Select>
             </div>

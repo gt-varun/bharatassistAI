@@ -10,6 +10,8 @@ import { PageBody, PageHeader } from '../components/layout/PageHeader';
 import { Button } from '../components/ui/button';
 import { MicButton, SpeakButton } from '../voice';
 import { cn } from '../lib/utils';
+import { useSpeak } from '../voice';
+import { SchemeRecord } from '../components/scheme/SchemeRecord';
 
 interface MessageSource {
   id: string;
@@ -26,6 +28,7 @@ interface Message {
   /** A distinct empty-state — this must never read like a normal answer. */
   noMatch?: boolean;
   failed?: boolean;
+  recommendations?: Array<{ scheme: Scheme; matchPercent?: number; matchedCriteria?: string[]; missingCriteria?: string[] }>;
 }
 
 interface AssistantMessageResponse {
@@ -36,12 +39,7 @@ interface AssistantMessageResponse {
   intent: string;
 }
 
-const OPENERS = [
-  'What does "domicile certificate" mean?',
-  'Which schemes help a farmer buy irrigation equipment?',
-  'I earn ₹1.8 lakh a year — what scholarships can my daughter get?',
-  'What is the difference between a subsidy and a direct benefit transfer?'
-];
+const OPENER_KEYS = ['assistant.opener1', 'assistant.opener2', 'assistant.opener3', 'assistant.opener4'];
 
 export const AssistantPage: React.FC = () => {
   const { t, i18n } = useTranslation();
@@ -53,6 +51,7 @@ export const AssistantPage: React.FC = () => {
   const [input, setInput] = useState('');
   const [pending, setPending] = useState(false);
   const [conversationId, setConversationId] = useState<string | null>(null);
+  const { say } = useSpeak();
   const hydratedHistory = useRef(false);
   const endRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
@@ -98,7 +97,8 @@ export const AssistantPage: React.FC = () => {
             id: `${full._id}-${i}`,
             role: m.role,
             text: m.content,
-            sources: undefined
+            sources: undefined,
+            noMatch: m.noMatch
           }))
         );
       })
@@ -113,7 +113,7 @@ export const AssistantPage: React.FC = () => {
     }
   }, [messages, pending]);
 
-  const send = async (text: string) => {
+  const send = async (text: string, speakReply = false) => {
     const trimmed = text.trim();
     if (!trimmed || pending) return;
 
@@ -128,6 +128,8 @@ export const AssistantPage: React.FC = () => {
         {
           message: trimmed,
           schemeId: scopedScheme?.slug,
+          contextSchemeIds: [...messages].reverse()
+            .find((item) => item.role === 'assistant' && item.sources?.length)?.sources?.map((source) => source.id).slice(0, 5),
           conversationId: conversationId ?? undefined,
           language: i18n.language
         }
@@ -135,15 +137,37 @@ export const AssistantPage: React.FC = () => {
 
       const payload = res.data?.data;
       if (payload?.conversationId) setConversationId(payload.conversationId);
+      let recommendations: Message['recommendations'];
+      if (payload?.intent === 'recommend' && isAuthenticated) {
+        const asksForGirls = /girls?|women|female|महिला|लड़क|பெண்கள்|మహిళ|ಹೆಣ್ಣು|സ്ത്രീ|સ્ત્રી|নারী|মেয়ে|ਲੜਕੀ|خواتین|لڑکی/i.test(trimmed);
+        const ranked = await apiClient.get('/recommendations', { params: { lang: i18n.language, limit: 5, forGender: asksForGirls ? 'female' : undefined } });
+        recommendations = ranked.data?.data?.recommendations ?? [];
+      }
+      if (payload?.intent === 'recommend' && !isAuthenticated && payload.sources?.length) {
+        // Discovery remains useful before signup. The backend only returns
+        // central schemes when a visitor has not provided a state.
+        const records = await Promise.allSettled(payload.sources.slice(0, 5).map(async (source) => {
+          const scheme = await apiClient.get(`/schemes/${encodeURIComponent(source.slug)}`, {
+            params: { lang: i18n.language }
+          });
+          return scheme.data?.data as Scheme | undefined;
+        }));
+        recommendations = records.flatMap((result) =>
+          result.status === 'fulfilled' && result.value ? [{ scheme: result.value }] : []
+        );
+      }
+      const reply = payload?.message?.content || t('assistant.noAnswer');
+      if (speakReply) say(payload?.noMatch ? t('assistant.noMatchBody') : reply);
 
       setMessages((prev) => [
         ...prev,
         {
           id: crypto.randomUUID(),
           role: 'assistant',
-          text: payload?.message?.content || 'No answer came back from the assistant.',
+          text: reply,
           sources: payload?.sources,
-          noMatch: payload?.noMatch
+          noMatch: payload?.noMatch,
+          recommendations
         }
       ]);
     } catch {
@@ -152,7 +176,7 @@ export const AssistantPage: React.FC = () => {
         {
           id: crypto.randomUUID(),
           role: 'assistant',
-          text: 'The assistant is not reachable right now. Search the register directly and it will still answer with real records.',
+          text: t('assistant.unreachable'),
           failed: true
         }
       ]);
@@ -173,11 +197,9 @@ export const AssistantPage: React.FC = () => {
       {scopedScheme && (
         <p className="mt-5 flex flex-wrap items-center gap-2 rounded-md border border-sanction-edge bg-sanction-tint px-3.5 py-2.5 text-[0.875rem] text-sanction">
           <Info className="h-4 w-4 shrink-0" strokeWidth={1.8} />
-          Answering about{' '}
           <Link to={`/schemes/${scopedScheme.slug}`} className="font-semibold underline-offset-4 hover:underline">
-            {scopedScheme.name}
-          </Link>{' '}
-          only.
+            {t('assistant.answeringAbout', { scheme: scopedScheme.name })}
+          </Link>
         </p>
       )}
 
@@ -187,14 +209,23 @@ export const AssistantPage: React.FC = () => {
           <div className="rounded-lg border border-dashed border-rule-strong bg-surface p-8 text-center">
             <MessagesSquare className="mx-auto h-6 w-6 text-ink-3" strokeWidth={1.5} />
             <p className="mt-3 font-display text-[1rem] font-semibold text-ink">
-              Ask it the way you would ask a person
+              {t('assistant.openersTitle')}
             </p>
             <p className="mx-auto mt-1.5 max-w-md text-[0.875rem] leading-relaxed text-ink-2">
-              Government wording is welcome but not needed. Try one of these to start.
+              {t('assistant.openersDesc')}
             </p>
+            <div className="mt-5 flex flex-col items-center gap-2">
+              <MicButton
+                size="lg"
+                showTranscript
+                showPrivacyNotice
+                onResult={(text) => void send(text, true)}
+              />
+            </div>
             <ul className="mx-auto mt-6 grid max-w-xl gap-2 sm:grid-cols-2">
-              {OPENERS.map((opener) => (
-                <li key={opener}>
+              {OPENER_KEYS.map((key) => {
+                const opener = t(key);
+                return <li key={key}>
                   <button
                     type="button"
                     onClick={() => send(opener)}
@@ -202,8 +233,8 @@ export const AssistantPage: React.FC = () => {
                   >
                     {opener}
                   </button>
-                </li>
-              ))}
+                </li>;
+              })}
             </ul>
           </div>
         ) : (
@@ -234,14 +265,14 @@ export const AssistantPage: React.FC = () => {
                       {t('assistant.noMatch')}
                     </p>
                   )}
-                  <p className="whitespace-pre-wrap">{message.text}</p>
+                  <p className="whitespace-pre-wrap">{message.noMatch ? t('assistant.noMatchBody') : message.text}</p>
 
                   {/* An answer a citizen can hear instead of read. Only on
                       the assistant's side — nobody needs their own question
                       read back to them. */}
                   {message.role === 'assistant' && !message.failed && (
                     <div className="mt-2.5 flex justify-start">
-                      <SpeakButton text={message.text} />
+                      <SpeakButton text={message.noMatch ? t('assistant.noMatchBody') : message.text} />
                     </div>
                   )}
 
@@ -259,6 +290,11 @@ export const AssistantPage: React.FC = () => {
                       ))}
                     </p>
                   ) : null}
+                  {message.recommendations?.map((item) => (
+                    <SchemeRecord key={item.scheme.slug || item.scheme._id} scheme={item.scheme}
+                      matchPercent={item.matchPercent} matchReason={item.matchedCriteria?.join(', ')}
+                      missingCriteria={item.missingCriteria} />
+                  ))}
                 </div>
               </li>
             ))}
@@ -302,7 +338,7 @@ export const AssistantPage: React.FC = () => {
       >
         <div className="flex items-end gap-2 rounded-lg border border-rule-strong bg-surface p-2 shadow-card transition-[border-color,box-shadow] focus-within:border-sanction focus-within:shadow-focus">
           <label htmlFor="assistant-input" className="sr-only">
-            Ask a question
+            {t('assistant.askQuestion')}
           </label>
           <textarea
             ref={inputRef}
@@ -320,7 +356,7 @@ export const AssistantPage: React.FC = () => {
                 send(input);
               }
             }}
-            placeholder="Ask about eligibility, documents, or a word you don't recognise"
+            placeholder={t('assistant.placeholder')}
             className="max-h-40 min-h-[2.5rem] flex-1 resize-none bg-transparent px-2 py-2 text-[1rem] text-ink outline-none placeholder:text-ink-4 sm:text-[0.9375rem]"
           />
           {/*
@@ -329,18 +365,17 @@ export const AssistantPage: React.FC = () => {
             sending rather than having it fired off behind their back.
           */}
           <MicButton
-            onResult={(text) =>
-              setInput((current) => (current ? `${current} ${text}` : text))
-            }
+            showTranscript
+            showPrivacyNotice
+            onResult={(text) => void send(text, true)}
           />
 
-          <Button type="submit" size="icon" disabled={!input.trim() || pending} aria-label="Send">
+          <Button type="submit" size="icon" disabled={!input.trim() || pending} aria-label={t('assistant.send')}>
             <ArrowUp className="h-4 w-4" />
           </Button>
         </div>
         <p className="mt-2 text-[0.8125rem] text-ink-3">
-          The assistant explains records — it never decides your eligibility. That is calculated
-          from the official rules.
+          {t('assistant.disclaimer')}
         </p>
       </form>
     </PageBody>

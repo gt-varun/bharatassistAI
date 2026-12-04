@@ -6,6 +6,7 @@ import { Button } from '../components/ui/button';
 import { Input } from '../components/ui/input';
 import { getAvailableLanguages } from '../i18n/config';
 import { cn } from '../lib/utils';
+import { STATES } from '../lib/taxonomy';
 import { MicButton, SpeakButton } from '../voice';
 import {
   matchSpokenChoice,
@@ -14,6 +15,7 @@ import {
   type OnboardingStep
 } from './questions';
 import { markOnboardingSkipped, useOnboarding } from './useOnboarding';
+import { useLiveTranslation } from '../translation';
 
 /**
  * The way in, for someone who may not read well.
@@ -58,6 +60,10 @@ export const OnboardingPage: React.FC = () => {
   useEffect(() => setSearch(''), [index]);
 
   const languages = getAvailableLanguages();
+  const { texts: localizedStates } = useLiveTranslation(STATES, {
+    context: 'Indian state and union territory names',
+    enabled: step?.id === 'state'
+  });
 
   /** Choice labels in the current language — needed for voice matching too. */
   const labelFor = useCallback(
@@ -68,10 +74,13 @@ export const OnboardingPage: React.FC = () => {
   const labelMap = useMemo(() => {
     const map: Record<string, string> = {};
     step?.choices?.forEach((choice) => {
-      map[choice.value] = labelFor(choice);
+      const stateIndex = step.id === 'state' ? STATES.indexOf(choice.value) : -1;
+      map[choice.value] = stateIndex >= 0
+        ? localizedStates[stateIndex] || choice.value
+        : labelFor(choice);
     });
     return map;
-  }, [step, labelFor]);
+  }, [step, labelFor, localizedStates]);
 
   const questionText = step ? t(step.questionKey) : '';
   const noteText = step?.noteKey ? t(step.noteKey) : '';
@@ -112,7 +121,7 @@ export const OnboardingPage: React.FC = () => {
     if (!step) return;
 
     if (step.kind === 'number') {
-      const value = parseSpokenNumber(spoken);
+      const value = parseSpokenNumber(spoken, i18n.language);
       if (value !== null) setAnswer(step.id, value);
       return;
     }
@@ -284,7 +293,7 @@ export const OnboardingPage: React.FC = () => {
 
           {/* Answer by speaking, on every kind of question. */}
           <div className="mt-8 flex justify-center">
-            <MicButton size="lg" showTranscript onResult={handleVoice} />
+            <MicButton size="lg" showTranscript showPrivacyNotice onResult={handleVoice} />
           </div>
 
           {save.isError && (
@@ -354,8 +363,19 @@ const SearchableChoices: React.FC<{
   onSearch: (value: string) => void;
   onPick: (value: string) => void;
 }> = ({ step, value, search, searchLabel, labelFor, onSearch, onPick }) => {
+  const { texts: localizedChoices } = useLiveTranslation(
+    (step.choices ?? []).map((choice) => choice.value),
+    {
+      context: 'Indian state and union territory names',
+      enabled: step.id === 'state'
+    }
+  );
+  const displayLabel = (choice: Choice) => {
+    if (step.id !== 'state') return labelFor(choice);
+    return localizedChoices.find((_, index) => step.choices?.[index]?.value === choice.value) || choice.value;
+  };
   const filtered = (step.choices ?? []).filter((choice) =>
-    labelFor(choice).toLowerCase().includes(search.trim().toLowerCase())
+    `${displayLabel(choice)} ${choice.value}`.toLowerCase().includes(search.trim().toLowerCase())
   );
 
   return (
@@ -387,7 +407,7 @@ const SearchableChoices: React.FC<{
                     : 'border-rule-strong bg-surface text-ink hover:border-ink-4'
                 )}
               >
-                <span className="min-w-0 truncate">{labelFor(choice)}</span>
+                <span className="min-w-0 truncate">{displayLabel(choice)}</span>
                 {selected && <Check className="h-5 w-5 shrink-0" />}
               </button>
             </li>

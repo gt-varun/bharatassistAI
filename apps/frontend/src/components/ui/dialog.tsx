@@ -1,5 +1,6 @@
 import * as React from 'react';
 import * as DialogPrimitive from '@radix-ui/react-dialog';
+import { useTranslation } from 'react-i18next';
 import { X } from 'lucide-react';
 import { cn } from '../../lib/utils';
 
@@ -43,12 +44,14 @@ DialogOverlay.displayName = DialogPrimitive.Overlay.displayName;
 const DialogContent = React.forwardRef<
   React.ElementRef<typeof DialogPrimitive.Content>,
   React.ComponentPropsWithoutRef<typeof DialogPrimitive.Content>
->(({ className, children, ...props }, ref) => (
-  <DialogPortal>
-    <DialogOverlay />
-    <DialogPrimitive.Content
-      ref={ref}
-      className={cn(
+>(({ className, children, ...props }, ref) => {
+  const { t } = useTranslation();
+  return (
+    <DialogPortal>
+      <DialogOverlay />
+      <DialogPrimitive.Content
+        ref={ref}
+        className={cn(
         'fixed z-50 flex flex-col gap-4 bg-surface text-ink shadow-pop',
 
         // --- Phone: a bottom sheet -------------------------------------
@@ -64,29 +67,30 @@ const DialogContent = React.forwardRef<
 
         'data-[state=open]:animate-in data-[state=closed]:animate-out',
         'data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0',
-        className
-      )}
-      {...props}
-    >
-      {/* Grabber: says "this panel belongs to the bottom edge". Decorative
+          className
+        )}
+        {...props}
+      >
+        {/* Grabber: says "this panel belongs to the bottom edge". Decorative
           only — no drag gesture, because a drag handler here would compete
           with scrolling the sheet's own content. */}
-      <div
-        aria-hidden
-        className="mx-auto h-1 w-9 shrink-0 rounded-full bg-rule-strong sm:hidden"
-      />
+        <div
+          aria-hidden
+          className="mx-auto h-1 w-9 shrink-0 rounded-full bg-rule-strong sm:hidden"
+        />
 
-      {children}
+        {children}
 
-      {/* On a phone the sheet is reached with a thumb, so the close target
+        {/* On a phone the sheet is reached with a thumb, so the close target
           is a full 44px rather than the desktop's 28px corner button. */}
-      <DialogPrimitive.Close className="absolute right-3 top-3 rounded-md p-2.5 text-ink-3 transition-colors hover:bg-rule-soft hover:text-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-sanction/60 sm:right-4 sm:top-4 sm:p-1.5">
-        <X className="h-4 w-4" />
-        <span className="sr-only">Close</span>
-      </DialogPrimitive.Close>
-    </DialogPrimitive.Content>
-  </DialogPortal>
-));
+        <DialogPrimitive.Close className="absolute right-3 top-3 rounded-md p-2.5 text-ink-3 transition-colors hover:bg-rule-soft hover:text-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-sanction/60 sm:right-4 sm:top-4 sm:p-1.5">
+          <X className="h-4 w-4" />
+          <span className="sr-only">{t('common.close')}</span>
+        </DialogPrimitive.Close>
+      </DialogPrimitive.Content>
+    </DialogPortal>
+  );
+});
 DialogContent.displayName = DialogPrimitive.Content.displayName;
 
 /**

@@ -6,11 +6,16 @@ import type { Scheme } from '@bharatassist/shared-types';
 import { LevelMark, Provenance, StaleMark, StatusMark } from './RecordMarks';
 import { benefitLabelKey, segmentLabelKey } from '../../lib/taxonomy';
 import { cn } from '../../lib/utils';
+import { useLiveTranslation } from '../../translation';
+import { SpeakButton } from '../../voice';
 
 interface SchemeRecordProps {
   scheme: Scheme;
   /** Why this scheme surfaced — shown when search or recommendations can say. */
   matchReason?: string;
+  /** Relative ranking score, not a probability of eligibility. */
+  matchPercent?: number;
+  missingCriteria?: string[];
   saved?: boolean;
   onToggleSave?: (scheme: Scheme) => void;
   className?: string;
@@ -25,12 +30,39 @@ interface SchemeRecordProps {
 export const SchemeRecord: React.FC<SchemeRecordProps> = ({
   scheme,
   matchReason,
+  matchPercent,
+  missingCriteria = [],
   saved,
   onToggleSave,
   className
 }) => {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const href = `/schemes/${scheme.slug || scheme._id}`;
+  const storedTranslation = scheme.translations?.[i18n.language];
+  const hasStoredName = storedTranslation?.verified === true && Boolean(storedTranslation.name);
+  const hasStoredDescription =
+    storedTranslation?.verified === true && Boolean(storedTranslation.shortDescription);
+  const descriptionSource = scheme.shortDescription || scheme.fullDescription || '';
+  const { texts: localized, isMachineTranslated, isTranslating } = useLiveTranslation(
+    [
+      hasStoredName ? '' : scheme.name,
+      hasStoredDescription ? '' : descriptionSource,
+      scheme.benefitSummary || '',
+      matchReason || '',
+      missingCriteria.length ? t('record.eligibilityQuestions') : '',
+      ...missingCriteria
+    ],
+    { context: 'A government scheme card and its explanation of why it matches a citizen' }
+  );
+  const [localizedName, localizedDescription, localizedBenefit, localizedMatchReason, localizedEligibilityQuestions, ...localizedMissingCriteria] = localized;
+  const spokenSummary = [
+    localizedName || scheme.name,
+    typeof matchPercent === 'number' ? t('record.matchPercent', { score: matchPercent }) : '',
+    localizedDescription || descriptionSource,
+    localizedMatchReason,
+    localizedBenefit || scheme.benefitSummary,
+    ...localizedMissingCriteria.slice(0, 2)
+  ].filter(Boolean).join('. ');
 
   return (
     <article
@@ -42,42 +74,74 @@ export const SchemeRecord: React.FC<SchemeRecordProps> = ({
           <div className="flex flex-wrap items-center gap-1.5">
             <LevelMark level={scheme.level} state={scheme.state} />
             <StatusMark scheme={scheme} />
-            <StaleMark lastVerifiedAt={scheme.lastVerifiedAt} />
+            {scheme.dataReviewStatus !== 'needs_review' && (
+              <StaleMark lastVerifiedAt={scheme.lastVerifiedAt} />
+            )}
           </div>
 
-          {onToggleSave && (
-            <button
-              type="button"
-              onClick={() => onToggleSave(scheme)}
-              aria-pressed={saved}
-              aria-label={saved ? `Remove ${scheme.name} from saved` : `Save ${scheme.name}`}
-              className={cn(
-                'shrink-0 rounded p-1.5 transition-colors',
-                saved ? 'text-sanction hover:bg-sanction-tint' : 'text-ink-4 hover:bg-rule-soft hover:text-ink-2'
-              )}
-            >
-              {saved ? <BookmarkCheck className="h-4 w-4" /> : <Bookmark className="h-4 w-4" />}
-            </button>
-          )}
+          <div className="flex shrink-0 items-center gap-2">
+            {typeof matchPercent === 'number' && !(i18n.language !== 'en' && isTranslating) && (
+              <SpeakButton text={spokenSummary} size="lg" />
+            )}
+            {onToggleSave && (
+              <button
+                type="button"
+                onClick={() => onToggleSave(scheme)}
+                aria-pressed={saved}
+                aria-label={saved ? t('common.saved') : t('common.save')}
+                className={cn(
+                  'shrink-0 rounded p-1.5 transition-colors',
+                  saved ? 'text-sanction hover:bg-sanction-tint' : 'text-ink-4 hover:bg-rule-soft hover:text-ink-2'
+                )}
+              >
+                {saved ? <BookmarkCheck className="h-4 w-4" /> : <Bookmark className="h-4 w-4" />}
+              </button>
+            )}
+          </div>
         </div>
+
+        {typeof matchPercent === 'number' && (
+          <p className="mt-3 inline-flex items-center rounded-full bg-sanction-tint px-2.5 py-1 text-[0.75rem] font-semibold text-sanction">
+            {t('record.matchPercent', { score: matchPercent })}
+          </p>
+        )}
 
         <h3 className="mt-3 font-display text-[1.0625rem] font-semibold leading-snug tracking-[-0.012em]">
           <Link
             to={href}
             className="text-ink decoration-sanction/40 underline-offset-4 outline-none transition-colors hover:text-sanction hover:underline focus-visible:text-sanction focus-visible:underline"
           >
-            {scheme.name}
+            {localizedName || scheme.name}
           </Link>
         </h3>
 
         <p className="mt-1.5 line-clamp-2 text-[0.875rem] leading-relaxed text-ink-2 text-pretty">
-          {scheme.shortDescription || scheme.fullDescription}
+          {localizedDescription || scheme.shortDescription || scheme.fullDescription}
         </p>
 
-        {matchReason && (
+        {isMachineTranslated && (
+          <p className="mt-2 text-[0.75rem] text-ink-3">{t('record.machineTranslationNote')}</p>
+        )}
+
+        {localizedMatchReason && (
           <p className="mt-3 rounded border-l-2 border-sanction-edge bg-sanction-tint/60 py-1.5 pl-2.5 pr-3 text-[0.8125rem] text-sanction">
-            {matchReason}
+            {localizedMatchReason}
           </p>
+        )}
+
+        {localizedMissingCriteria.length > 0 && (
+          <div className="mt-3 rounded-lg border border-rule bg-canvas-soft px-3 py-2.5 text-[0.8125rem] text-ink-2">
+            <p className="font-semibold">{localizedEligibilityQuestions || t('record.eligibilityQuestions')}</p>
+            <ul className="mt-1 list-inside list-disc space-y-0.5">
+              {localizedMissingCriteria.slice(0, 3).map((question, index) => <li key={`${index}-${question}`}>{question}</li>)}
+            </ul>
+            <Link
+              to={`/eligibility?scheme=${encodeURIComponent(scheme.slug || scheme._id || '')}`}
+              className="mt-2 inline-flex items-center gap-1 font-semibold text-sanction underline-offset-4 hover:underline focus-visible:underline"
+            >
+              {t('schemeDetails.checkEligibility')}
+            </Link>
+          </div>
         )}
 
         {/* What you actually get — the answer most citizens are looking for. */}
@@ -85,12 +149,12 @@ export const SchemeRecord: React.FC<SchemeRecordProps> = ({
           <div className="min-w-0">
             <dt className="register">{t('record.youReceive')}</dt>
             <dd className="mt-0.5 text-[0.9375rem] font-semibold text-ink">
-              {scheme.benefitSummary || t(benefitLabelKey(scheme.benefitType))}
+              {localizedBenefit || scheme.benefitSummary || t(benefitLabelKey(scheme.benefitType))}
             </dd>
           </div>
           {scheme.targetSegments?.length > 0 && (
             <div className="min-w-0">
-              <dt className="register">For</dt>
+              <dt className="register">{t('record.forWhom')}</dt>
               <dd className="mt-0.5 text-[0.9375rem] text-ink-2">
                 {scheme.targetSegments.map((s) => t(segmentLabelKey(s))).join(', ')}
               </dd>

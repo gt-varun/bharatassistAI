@@ -1,4 +1,4 @@
-import { glossaryInstruction } from '../glossary.js';
+import { glossaryInstruction, languageName } from '../glossary.js';
 import { TranslationError, TranslationProvider, TranslationRequest } from '../types.js';
 import { parseNumbered } from './gemini.js';
 import { logger } from '../../../utils/logger.js';
@@ -57,14 +57,16 @@ export class GroqTranslationProvider implements TranslationProvider {
     }
 
     const targetLang = requests[0].targetLang;
+    const contexts = [...new Set(requests.map((request) => request.context).filter(Boolean))];
     const numbered = requests
-      .map((r, i) => `${i + 1}. ${r.context ? `[${r.context}] ` : ''}${r.text}`)
+      .map((r, i) => `${i + 1}. ${r.text}`)
       .join('\n');
 
     const prompt = [
       glossaryInstruction(targetLang),
       '',
-      `Translate each numbered line into ${targetLang}.`,
+      `Translate each numbered line into ${languageName(targetLang)}.`,
+      ...(contexts.length ? [`Context for meaning only; never translate or include this line in an answer: ${contexts.join('; ')}`] : []),
       'Reply with the same numbering, one translation per line, nothing else.',
       '',
       numbered

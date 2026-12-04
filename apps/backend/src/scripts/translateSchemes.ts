@@ -56,16 +56,7 @@ async function main() {
     let skipped = 0;
 
     for (const scheme of schemes) {
-      // `scheme.translations` is a real Mongoose Map here (this loop runs
-      // against hydrated documents, not `.lean()` ones, since it needs to
-      // `.save()`) — bracket access on a Map never finds anything, so the
-      // "don't re-translate what's already there" and "never overwrite a
-      // verified translation" checks below would both silently no-op
-      // without reading through `.get()` explicitly.
-      const existing =
-        scheme.translations instanceof Map
-          ? scheme.translations.get(lang)
-          : (scheme.translations as any)?.[lang];
+      const existing = (scheme.translations as any)?.[lang];
 
       // A verified translation is somebody's reviewed work. Never overwrite it.
       if (existing?.verified) {
@@ -92,15 +83,7 @@ async function main() {
         if (results[i]?.text) patch[field] = results[i].text;
       });
 
-      // Set the one entry on the live Map rather than rebuilding
-      // `translations` by spreading it — `{...aMongooseMap}` copies the
-      // Map object's own internal Mongoose bookkeeping properties, not its
-      // key/value entries, and corrupts the document on save.
-      if (!(scheme.translations instanceof Map)) {
-        scheme.translations = new Map(Object.entries(scheme.translations ?? {})) as any;
-      }
-      (scheme.translations as any).set(lang, patch);
-      scheme.markModified('translations');
+      scheme.translations = { ...(scheme.translations ?? {}), [lang]: patch };
       await scheme.save();
       translated += 1;
     }

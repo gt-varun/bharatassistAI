@@ -1,5 +1,6 @@
 import { Suspense } from 'react';
-import { createBrowserRouter } from 'react-router-dom';
+import { useTranslation } from 'react-i18next';
+import { createBrowserRouter, Outlet } from 'react-router-dom';
 import { AppShell } from './components/layout/AppShell';
 import { RequireAuth } from './auth/RequireAuth';
 import { lazyWithRetry } from './lib/lazyWithRetry';
@@ -54,8 +55,9 @@ const NotFoundPage = lazyWithRetry(() =>
 );
 
 function RouteFallback() {
+  const { t } = useTranslation();
   return (
-    <div className="flex min-h-screen items-center justify-center" role="status" aria-label="Loading page">
+    <div className="flex min-h-screen items-center justify-center" role="status" aria-label={t('common.loading')}>
       <div className="h-8 w-8 animate-spin rounded-full border-2 border-muted border-t-primary" />
     </div>
   );
@@ -115,29 +117,34 @@ export const router = createBrowserRouter([
     )
   },
 
-  // Everything else is the application proper: rail, search bar, records.
-  // It sits behind sign-in, so the only public surfaces are the two above.
+  // Discovery is open to everyone. Accounts are needed only for saved work,
+  // profile-specific recommendations, and personal records.
   {
-    element: (
-      <RequireAuth>
-        <OnboardingGate>
-          <AppShell />
-        </OnboardingGate>
-      </RequireAuth>
-    ),
+    element: <AppShell />,
     children: [
-      { path: '/dashboard', element: <DashboardPage /> },
       { path: '/search', element: <SearchPage /> },
       { path: '/categories', element: <CategoriesPage /> },
       { path: '/categories/:slug', element: <CategorySchemeListPage /> },
       { path: '/schemes/:idOrSlug', element: <SchemeDetailsPage /> },
-      { path: '/saved', element: <SavedSchemesPage /> },
-      { path: '/eligibility', element: <EligibilityCheckerPage /> },
-      { path: '/checklist', element: <ChecklistPage /> },
-      { path: '/compare', element: <CompareSchemesPage /> },
       { path: '/assistant', element: <AssistantPage /> },
-      { path: '/profile', element: <ProfilePage /> },
-      { path: '/settings', element: <SettingsPage /> },
+      {
+        element: (
+          <RequireAuth>
+            <OnboardingGate>
+              <Outlet />
+            </OnboardingGate>
+          </RequireAuth>
+        ),
+        children: [
+          { path: '/dashboard', element: <DashboardPage /> },
+          { path: '/saved', element: <SavedSchemesPage /> },
+          { path: '/eligibility', element: <EligibilityCheckerPage /> },
+          { path: '/checklist', element: <ChecklistPage /> },
+          { path: '/compare', element: <CompareSchemesPage /> },
+          { path: '/profile', element: <ProfilePage /> },
+          { path: '/settings', element: <SettingsPage /> }
+        ]
+      },
       { path: '*', element: <NotFoundPage /> }
     ]
   }

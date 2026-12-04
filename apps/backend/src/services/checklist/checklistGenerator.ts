@@ -36,7 +36,7 @@ export interface PersonalizedChecklistItem {
  * explicit statuses like 'not_required' or 'not_applicable'.
  */
 /**
- * A profile as it arrives from Mongoose `.lean()`: structurally a
+ * A profile as it arrives from a PostgreSQL JSONB row: structurally a
  * CitizenProfile, but `_id` is an ObjectId rather than a string. The
  * generator only ever reads domain fields, so accept either shape instead of
  * forcing every call site to cast.

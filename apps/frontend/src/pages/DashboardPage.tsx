@@ -8,6 +8,7 @@ import {
   CalendarClock,
   LayoutGrid,
   MessagesSquare,
+  Mic,
   Search,
   Sparkles
 } from 'lucide-react';
@@ -21,11 +22,14 @@ import { useCitizenProfile } from '../hooks/useCitizenProfile';
 import { useSavedSchemes } from '../hooks/useSavedSchemes';
 import { useSchemeRecords } from '../hooks/useSchemeRecords';
 import { daysUntil, formatDate } from '../lib/format';
+import { useLiveTranslation } from '../translation';
 
 interface Recommendation {
   scheme: Scheme;
   score: number;
+  matchPercent: number;
   matchedCriteria: string[];
+  missingCriteria: string[];
 }
 
 const QUICK_PATHS = [
@@ -43,13 +47,14 @@ const OPTIONAL_PROFILE_FIELDS = [
   'educationLevel',
   'category',
   'disabilityStatus',
+  'parentIncomeTaxPayer',
   'maritalStatus',
   'landOwnershipAcres',
   'businessType'
 ] as const;
 
 export const DashboardPage: React.FC = () => {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const { slugs, isSaved, toggle, isInitializing } = useSavedSchemes();
   const { schemes: savedSchemes, isLoading: savedLoading } = useSchemeRecords(slugs.slice(0, 3));
   const { data: profile } = useCitizenProfile();
@@ -71,11 +76,20 @@ export const DashboardPage: React.FC = () => {
   }>({
     queryKey: ['dashboard-recommendations'],
     queryFn: async () => {
-      const res = await apiClient.get('/recommendations', { params: { limit: 3 } });
+      const res = await apiClient.get('/recommendations', { params: { limit: 12 } });
       return res.data?.data ?? { recommendations: [] };
     },
     staleTime: 2 * 60 * 1000
   });
+
+  const stateRecommendations = useMemo(
+    () => recommendationData?.recommendations.filter((item) => item.scheme.level === 'state').slice(0, 4) ?? [],
+    [recommendationData]
+  );
+  const centralRecommendations = useMemo(
+    () => recommendationData?.recommendations.filter((item) => item.scheme.level === 'central').slice(0, 4) ?? [],
+    [recommendationData]
+  );
 
   // Deadlines worth acting on: anything closing inside 45 days.
   const closingSoon = useMemo(() => {
@@ -91,6 +105,10 @@ export const DashboardPage: React.FC = () => {
       .sort((a, b) => (daysUntil(a.deadline) ?? 0) - (daysUntil(b.deadline) ?? 0))
       .slice(0, 3);
   }, [savedSchemes, recent]);
+  const { texts: localizedClosingNames } = useLiveTranslation(
+    closingSoon.map((scheme) => scheme.name),
+    { context: 'Government scheme names on the upcoming deadline list' }
+  );
 
   const completeness = useMemo(() => {
     if (!profile) return 0;
@@ -115,26 +133,44 @@ export const DashboardPage: React.FC = () => {
         description={t('dashboard.desc')}
       />
 
+      <Link
+        to="/assistant"
+        className="mt-6 flex min-h-24 items-center gap-4 rounded-2xl border border-sanction-edge bg-sanction-tint/50 p-4 transition-colors hover:bg-sanction-tint sm:p-5"
+      >
+        <span className="grid h-12 w-12 shrink-0 place-items-center rounded-full bg-sanction text-white shadow-card">
+          <Mic className="h-5 w-5" aria-hidden="true" />
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className="block font-display text-[1rem] font-semibold text-ink">
+            {t('dashboard.assistantTitle')}
+          </span>
+          <span className="mt-1 block text-[0.875rem] leading-relaxed text-ink-2">
+            {t('dashboard.searchBlurb')}
+          </span>
+        </span>
+        <ArrowRight className="h-5 w-5 shrink-0 text-sanction" aria-hidden="true" />
+      </Link>
+
       {/* Profile Completeness Nudge */}
       {profile && completeness < 100 && (
         <section className="mt-6 rounded-xl border border-rule bg-surface p-4 sm:p-5 shadow-card">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
               <div className="flex items-center gap-2">
-                <span className="font-display text-[0.9375rem] font-semibold text-ink">
-                  Profile Completeness
-                </span>
+                  <span className="font-display text-[0.9375rem] font-semibold text-ink">
+                    {t('dashboard.profileCompleteness')}
+                  </span>
                 <span className="rounded-full bg-sanction/10 px-2 py-0.5 text-[0.75rem] font-bold text-sanction">
                   {completeness}%
                 </span>
               </div>
               <p className="mt-1 text-[0.8125rem] text-ink-2">
-                Add more details to find all government schemes tailored for you.
+                {t('dashboard.profilePromptBody')}
               </p>
             </div>
             <Button variant="outline" size="sm" asChild>
               <Link to="/profile">
-                Complete profile
+                {t('dashboard.profilePromptAction')}
                 <ArrowRight className="ml-1.5 h-3.5 w-3.5" />
               </Link>
             </Button>
@@ -186,45 +222,58 @@ export const DashboardPage: React.FC = () => {
       </ul>
 
       {/* Recommended for you */}
-      {(recommendationsLoading || (recommendationData?.recommendations?.length ?? 0) > 0) && (
+      {(recommendationsLoading || stateRecommendations.length + centralRecommendations.length > 0) && (
         <section className="mt-12">
-          <h2 className="register mb-4 flex items-center gap-2 text-sanction">
+          <h2 className="register mb-2 flex items-center gap-2 text-sanction">
             <Sparkles className="h-3.5 w-3.5" />
-            Recommended for you
+            {t('search.sortBest')}
           </h2>
+          <p className="mb-5 text-[0.8125rem] leading-relaxed text-ink-3">
+            {t('dashboard.matchDisclaimer')}
+          </p>
           {recommendationsLoading ? (
             <div className="space-y-3">
               <Skeleton className="h-28 w-full" />
               <Skeleton className="h-28 w-full" />
             </div>
           ) : (
-            <ul className="space-y-3">
-              {recommendationData!.recommendations.map((rec) => (
-                <li key={rec.scheme.slug}>
-                  <SchemeRecord
-                    scheme={rec.scheme}
-                    matchReason={rec.matchedCriteria.slice(0, 2).join(' · ')}
-                    saved={isSaved(rec.scheme.slug)}
-                    onToggleSave={(s) => toggle(s.slug)}
-                  />
-                </li>
+            <div className="space-y-8">
+              {[
+                { key: 'search.levelState', records: stateRecommendations },
+                { key: 'search.levelCentral', records: centralRecommendations }
+              ].map(({ key, records }) => records.length > 0 && (
+                <section key={key}>
+                  <h3 className="mb-3 font-display text-[1rem] font-semibold text-ink">{t(key)}</h3>
+                  <ul className="space-y-3">
+                    {records.map((rec) => (
+                      <li key={rec.scheme.slug}>
+                        <SchemeRecord
+                          scheme={rec.scheme}
+                          matchPercent={rec.matchPercent}
+                          missingCriteria={rec.missingCriteria}
+                          saved={isSaved(rec.scheme.slug)}
+                          onToggleSave={(s) => toggle(s.slug)}
+                        />
+                      </li>
+                    ))}
+                  </ul>
+                </section>
               ))}
-            </ul>
+            </div>
           )}
         </section>
       )}
       {!recommendationsLoading && recommendationData?.reason === 'no_profile' && (
         <section className="mt-12 rounded-lg border border-dashed border-rule-strong bg-surface p-6">
           <p className="font-display text-[0.9375rem] font-semibold text-ink">
-            Complete your profile to see personal recommendations
+            {t('dashboard.profilePromptTitle')}
           </p>
           <p className="mt-1.5 max-w-md text-[0.875rem] leading-relaxed text-ink-2">
-            State, occupation and income are enough to start ranking the register against your
-            situation.
+            {t('dashboard.profilePromptBody')}
           </p>
           <Button variant="outline" size="sm" className="mt-4" asChild>
             <Link to="/profile">
-              Complete profile
+              {t('dashboard.profilePromptAction')}
               <ArrowRight className="h-4 w-4" />
             </Link>
           </Button>
@@ -236,7 +285,7 @@ export const DashboardPage: React.FC = () => {
         <section className="mt-12">
           <h2 className="register mb-4 flex items-center gap-2 text-seal">
             <CalendarClock className="h-3.5 w-3.5" />
-            Closing soon
+            {t('dashboard.closingSoon')}
           </h2>
           {/* Deadline tiles are short, so two fit side by side on all but
               the narrowest phones — a stack of three would push the saved
@@ -251,13 +300,13 @@ export const DashboardPage: React.FC = () => {
                     className="flex h-full flex-col rounded-lg border border-seal-edge bg-seal-tint p-4 transition-colors hover:border-seal"
                   >
                     <span className="register-strong text-seal">
-                      {left === 0 ? 'Closes today' : `${left} day${left === 1 ? '' : 's'} left`}
+                      {left === 0 ? t('record.closesToday') : t('record.daysLeft', { count: left })}
                     </span>
                     <span className="mt-2 font-display text-[0.9375rem] font-semibold leading-snug text-ink">
-                      {scheme.name}
+                      {localizedClosingNames[closingSoon.indexOf(scheme)] || scheme.name}
                     </span>
                     <span className="mt-auto pt-3 font-mono text-micro text-ink-3">
-                      {formatDate(scheme.deadline)}
+                      {formatDate(scheme.deadline, i18n.language)}
                     </span>
                   </Link>
                 </li>

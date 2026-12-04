@@ -14,12 +14,16 @@ vi.mock('../../models/User.js', () => ({
   }
 }));
 
-vi.mock('../../services/otp/index.js', () => ({
-  otpService: {
-    sendOtp: vi.fn(),
-    verifyOtp: vi.fn()
-  }
-}));
+vi.mock('../../services/otp/index.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../services/otp/index.js')>();
+  return {
+    ...actual,
+    otpService: {
+      sendOtp: vi.fn(),
+      verifyOtp: vi.fn()
+    }
+  };
+});
 
 describe('Auth Routes', () => {
   const app = createApp();
@@ -38,7 +42,7 @@ describe('Auth Routes', () => {
 
       expect(res.status).toBe(200);
       expect(res.body.success).toBe(true);
-      expect(otpService.sendOtp).toHaveBeenCalledWith('9876543210', expect.any(String));
+      expect(otpService.sendOtp).toHaveBeenCalledWith('+919876543210', expect.any(String));
     });
 
     it('rejects invalid phone number with 400', async () => {
@@ -59,19 +63,44 @@ describe('Auth Routes', () => {
         phone: '9876543210',
         preferredLanguage: 'en',
         refreshTokenVersion: 0,
-        save: vi.fn()
+        save: vi.fn().mockResolvedValue(true)
       };
       vi.mocked(UserModel.findOne).mockResolvedValue(mockUser as any);
 
       const res = await request(app)
         .post('/api/auth/otp/verify')
-        .send({ phone: '9876543210', otp: '123456' });
+        .send({ phone: '9876543210', otp: '123456', preferredLanguage: 'hi' });
 
       expect(res.status).toBe(200);
       expect(res.body.success).toBe(true);
       expect(res.body.data).toHaveProperty('accessToken');
       expect(res.body.data).toHaveProperty('refreshToken');
       expect(res.body.data.user.phone).toBe('9876543210');
+      expect(mockUser.preferredLanguage).toBe('hi');
+      expect(mockUser.save).toHaveBeenCalledOnce();
+    });
+
+    it('creates a first-time phone account after OTP verification in the chosen language', async () => {
+      vi.mocked(otpService.verifyOtp).mockResolvedValue(true);
+      vi.mocked(UserModel.findOne).mockResolvedValue(null);
+      vi.mocked(UserModel.create).mockResolvedValue({
+        _id: '665f1a2b3c4d5e6f7a8b9097',
+        phone: '9876543210',
+        preferredLanguage: 'hi',
+        refreshTokenVersion: 0
+      } as any);
+
+      const res = await request(app)
+        .post('/api/auth/otp/verify')
+        .send({ phone: '9876543210', otp: '123456', preferredLanguage: 'hi' });
+
+      expect(res.status).toBe(200);
+      expect(UserModel.create).toHaveBeenCalledWith({
+        phone: '+919876543210',
+        preferredLanguage: 'hi',
+        refreshTokenVersion: 0
+      });
+      expect(res.body.data.user.preferredLanguage).toBe('hi');
     });
 
     it('fails when OTP is invalid', async () => {
@@ -112,17 +141,21 @@ describe('Auth Routes', () => {
         _id: '665f1a2b3c4d5e6f7a8b9098',
         email: 'citizen@example.com',
         passwordHash,
-        refreshTokenVersion: 0
+        preferredLanguage: 'en',
+        refreshTokenVersion: 0,
+        save: vi.fn().mockResolvedValue(true)
       };
       vi.mocked(UserModel.findOne).mockResolvedValue(mockUser as any);
 
       const res = await request(app)
         .post('/api/auth/login')
-        .send({ email: 'citizen@example.com', password: 'secretpassword123' });
+        .send({ email: 'citizen@example.com', password: 'secretpassword123', preferredLanguage: 'hi' });
 
       expect(res.status).toBe(200);
       expect(res.body.success).toBe(true);
       expect(res.body.data).toHaveProperty('accessToken');
+      expect(mockUser.preferredLanguage).toBe('hi');
+      expect(mockUser.save).toHaveBeenCalledOnce();
     });
 
     it('rejects login with wrong password', async () => {

@@ -344,7 +344,7 @@ This is described conceptually as an internal pipeline — no admin dashboard or
 - JWT access tokens short-lived (15 min) with rotating refresh tokens; refresh tokens invalidated on logout/password change.
 - OTP flows rate-limited and throttled against brute force.
 - PII (Aadhaar-adjacent identifiers, income data, disability status) encrypted at rest; never logged in plaintext.
-- Principle of least privilege on backend service accounts (Cloudinary, MongoDB Atlas, Gemini API keys stored in environment secrets, never client-exposed).
+- Principle of least privilege on backend service accounts (Cloudinary, PostgreSQL, and AI-provider credentials stored in environment secrets, never client-exposed).
 - Output filtering on AI assistant responses to prevent leakage of other users' data or internal system prompts.
 - CORS locked to known frontend origins; standard OWASP protections (injection, XSS, CSRF) applied across API surface.
 - Redirect-out links to official portals must be validated against an allow-list of official government domains to prevent link-spoofing risks.
@@ -390,7 +390,7 @@ This is described conceptually as an internal pipeline — no admin dashboard or
 |---|---|
 | Frontend | React, TypeScript, TailwindCSS |
 | Backend | Node.js, Express.js |
-| Database | MongoDB Atlas |
+| Database | PostgreSQL |
 | Auth | JWT |
 | Storage | Cloudinary |
 | AI | Gemini API |

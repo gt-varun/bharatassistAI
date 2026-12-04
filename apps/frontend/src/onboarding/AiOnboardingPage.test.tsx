@@ -4,14 +4,29 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router-dom';
 import { AiOnboardingPage } from './AiOnboardingPage';
 import { wasOnboardingSkipped } from './useOnboarding';
+import { apiClient } from '../api/client';
 import '../i18n/config';
+
+const voiceState = vi.hoisted(() => ({ transcript: '' }));
+
+vi.mock('../voice', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../voice')>();
+  return {
+    ...actual,
+    MicButton: ({ onResult }: { onResult: (text: string) => void }) => (
+      <button type="button" onClick={() => onResult(voiceState.transcript)}>Tap to speak</button>
+    ),
+    useSpeak: () => ({ say: vi.fn(), stop: vi.fn(), speaking: false })
+  };
+});
 
 describe('AiOnboardingPage Component Tests', () => {
   let queryClient: QueryClient;
 
   beforeEach(() => {
-    vi.clearAllMocks();
+    vi.restoreAllMocks();
     localStorage.clear();
+    voiceState.transcript = 'My name is Ramesh Kumar. I live in Madhya Pradesh. I am 20 and I am a student.';
     queryClient = new QueryClient({
       defaultOptions: {
         queries: { retry: false },
@@ -33,7 +48,7 @@ describe('AiOnboardingPage Component Tests', () => {
   it('renders initial language question and options', async () => {
     renderComponent();
 
-    expect(screen.getByText(/AI Assistant Setup/i)).toBeDefined();
+    expect(screen.getByText(/Register by speaking/i)).toBeDefined();
     expect(screen.getByText(/Which language do you read\?/i)).toBeDefined();
     expect(screen.getAllByText(/English/i).length).toBeGreaterThan(0);
     expect(screen.getByText(/हिन्दी/i)).toBeDefined();
@@ -79,6 +94,50 @@ describe('AiOnboardingPage Component Tests', () => {
     });
   });
 
+  it('automatically extracts a spoken story and lets the citizen confirm profile save by voice', async () => {
+    const spokenStory = voiceState.transcript;
+    const post = vi.spyOn(apiClient, 'post').mockResolvedValueOnce({
+      data: {
+        success: true,
+        data: {
+          profile: {
+            fullName: 'Ramesh Kumar',
+            currentState: 'Madhya Pradesh',
+            age: 20,
+            occupationCategory: 'student'
+          },
+          saved: false
+        }
+      }
+    } as any);
+    const put = vi.spyOn(apiClient, 'put').mockResolvedValueOnce({
+      data: { success: true, data: { currentState: 'Madhya Pradesh' } }
+    } as any);
+
+    renderComponent();
+    fireEvent.click(screen.getByRole('button', { name: /English/i }));
+    await waitFor(() => expect(screen.getByText(/What should we call you\?/i)).toBeDefined());
+
+    fireEvent.click(screen.getAllByRole('button', { name: 'Tap to speak' })[0]);
+
+    await waitFor(() => expect(screen.getByText(/Here is what we understood/i)).toBeDefined());
+    expect(screen.getByText('Ramesh Kumar')).toBeDefined();
+    expect(screen.getByText('Madhya Pradesh')).toBeDefined();
+
+    voiceState.transcript = 'Yes, save my details';
+    fireEvent.click(screen.getByRole('button', { name: 'Tap to speak' }));
+    await waitFor(() => expect(put).toHaveBeenCalledWith('/profile', {
+      fullName: 'Ramesh Kumar',
+      currentState: 'Madhya Pradesh',
+      age: 20,
+      occupationCategory: 'student'
+    }));
+    expect(post).toHaveBeenCalledWith('/profile/extract-story', {
+      story: spokenStory,
+      language: 'en'
+    });
+  });
+
   it('opens assisted support modal when Need help is clicked', async () => {
     renderComponent();
 
@@ -99,12 +158,25 @@ describe('AiOnboardingPage Component Tests', () => {
     });
   });
 
-  it('allows skipping onboarding via Fill this in later', async () => {
+  it('still requires a state when the citizen skips optional onboarding questions', async () => {
+    const put = vi.spyOn(apiClient, 'put').mockResolvedValueOnce({
+      data: { success: true, data: { currentState: 'Madhya Pradesh' } }
+    } as any);
     renderComponent();
 
-    const skipButton = screen.getByRole('button', { name: /Fill this in later/i });
+    const skipButton = screen.getByRole('button', { name: /Continue with state only/i });
     fireEvent.click(skipButton);
 
-    expect(wasOnboardingSkipped()).toBe(true);
+    await waitFor(() => expect(screen.getByText(/Which state do you live in\?/i)).toBeDefined());
+    expect(wasOnboardingSkipped()).toBe(false);
+
+    fireEvent.change(screen.getByPlaceholderText(/Search your state/i), { target: { value: 'Madhya Pradesh' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Madhya Pradesh' }));
+    fireEvent.click(screen.getByRole('button', { name: /Yes, correct/i }));
+    await waitFor(() => expect(screen.getByText(/Here is what we understood/i)).toBeDefined());
+
+    voiceState.transcript = 'Yes';
+    fireEvent.click(screen.getByRole('button', { name: 'Tap to speak' }));
+    await waitFor(() => expect(put).toHaveBeenCalledWith('/profile', { currentState: 'Madhya Pradesh' }));
   });
 });

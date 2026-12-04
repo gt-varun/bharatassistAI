@@ -1,12 +1,12 @@
-# BharatAssist AI — MongoDB Database Design
+# BharatAssist AI — PostgreSQL Database Design
 
-Companion to `prd.md`, `repo-setup.md`, and `development.md`. This defines the MongoDB Atlas collections, their fields, indexes, and relationships. It mirrors the `shared-types` package referenced in `repo-setup.md` §1.3 — the TypeScript interfaces there should match these field names exactly.
+Companion to `prd.md`, `repo-setup.md`, and `development.md`. Each logical collection is stored in a PostgreSQL table with a 24-character text `id` primary key, a `document JSONB` payload, and relational columns for frequently joined IDs and unique keys. PostgreSQL foreign keys protect user/scheme references; JSONB holds nested rules, translations, profile values, and conversation messages. The TypeScript interfaces in `packages/shared-types` define the payload fields.
 
 ---
 
-## 1. Collections Overview
+## 1. Tables Overview
 
-| Collection | Purpose | Primary Owner (per repo-setup.md Part 2) |
+| Table | Purpose | Primary Owner (per repo-setup.md Part 2) |
 |---|---|---|
 | `schemes` | Canonical government scheme records | Person A |
 | `users` | Auth accounts | Person D |
@@ -21,11 +21,11 @@ Companion to `prd.md`, `repo-setup.md`, and `development.md`. This defines the M
 
 ## 2. `schemes`
 
-The source-of-truth collection. Every other collection references this one by `schemeId`.
+The source-of-truth table. Other tables reference its text `id` through `schemeId` values in their JSONB documents.
 
 | Field | Type | Notes |
 |---|---|---|
-| `_id` | ObjectId | |
+| `_id` | 24-character text ID | Stored as the table's `id` primary key and mirrored in the JSONB document |
 | `name` | String | Scheme name |
 | `slug` | String | URL-safe identifier, unique |
 | `department` | String | Issuing ministry/department |
@@ -49,6 +49,7 @@ The source-of-truth collection. Every other collection references this one by `s
 | `lastVerifiedAt` | Date | Set by Knowledge Update System |
 | `sourceRef` | String | Notification/Gazette reference or URL |
 | `extractionConfidence` | Number \| null | 0–1, set when record originated from automated extraction |
+| `dataReviewStatus` | String | `verified` | `needs_review`; imported catalogue records stay searchable but are blocked from eligibility ranking until reviewed |
 | `createdAt` / `updatedAt` | Date | |
 
 ### 2.1 `eligibilityRules` (example shape)
@@ -87,12 +88,11 @@ Kept generic (`field`/`operator`/`value`) in `additionalConditions` so new schem
 ```
 `verified: false` flags machine-translated numeric/legal content pending human review (PRD §11.13) — the frontend must not present unverified translated eligibility/benefit numbers as final without a visible caveat.
 
-### Indexes
-- `{ slug: 1 }` unique
-- `{ targetSegments: 1, state: 1, status: 1 }` — category/filter browsing
-- Text index on `name`, `shortDescription`, `fullDescription` — keyword search
-- `{ lastVerifiedAt: 1 }` — staleness checks
-- Vector/embedding index (Atlas Vector Search) on a companion `embedding` field for semantic search — store as a separate `schemeEmbeddings` collection keyed by `schemeId` if embeddings are large/updated on a different cadence than the scheme record itself.
+### PostgreSQL indexes
+- Unique indexes enforce `schemes.slug`, account phone/email, profile owner, saved scheme pairs, checklist pairs, eligibility result pairs, source URLs, embedding scheme IDs, and scheme version numbers.
+- Foreign keys connect profiles, saved schemes, eligibility results, checklists, conversations, embeddings, versions, and corrections to their parent user/scheme rows.
+- A JSONB GIN index is created for each table to support future indexed JSON queries.
+- The current bounded catalogue uses application-side keyword ranking and cosine scoring over `schemeEmbeddings`; it does not require Atlas Vector Search.
 
 ---
 

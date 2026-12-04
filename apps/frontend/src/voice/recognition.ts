@@ -10,9 +10,9 @@ import { speechLocale, whisperLanguage } from './speechLocales';
  * you live in?", so this has to work on the widest possible set of devices —
  * and no single technique covers them. In descending order of preference:
  *
- *   1. `native`  — the phone's own recogniser, via the Capacitor plugin.
- *                  Free, fast, often works with a weak connection, and the
- *                  audio never leaves the handset. Always preferred.
+ *   1. `native`  — the operating system recogniser, via the Capacitor plugin.
+ *                  It may run locally or use a platform speech service,
+ *                  depending on the device and its settings. Always preferred.
  *   2. `web`     — the Web Speech API. Chrome and Edge on the desktop, and
  *                  Safari. Absent from Android's WebView and from Firefox.
  *   3. `server`  — record with MediaRecorder and send the clip to the API,
@@ -155,10 +155,15 @@ function listenWeb({ language, onPartial }: ListenOptions): ListenSession {
   const recogniser = new Ctor();
   recogniser.lang = speechLocale(language);
   recogniser.interimResults = true;
-  recogniser.continuous = false;
+  // Keep the session alive through natural pauses in a person's story.
+  // The citizen ends it with the same mic button when finished.
+  recogniser.continuous = true;
   recogniser.maxAlternatives = 1;
 
+  let finalTranscript = '';
+  let interimTranscript = '';
   let latest = '';
+  let silenceTimer: ReturnType<typeof setTimeout> | undefined;
   let settle: (text: string) => void;
   let fail: (error: Error) => void;
   const result = new Promise<string>((resolve, reject) => {
@@ -167,22 +172,46 @@ function listenWeb({ language, onPartial }: ListenOptions): ListenSession {
   });
 
   recogniser.onresult = (event: any) => {
-    let text = '';
+    if (silenceTimer) clearTimeout(silenceTimer);
     for (let i = event.resultIndex; i < event.results.length; i += 1) {
-      text += event.results[i][0].transcript;
+      const result = event.results[i];
+      const text = String(result?.[0]?.transcript ?? '').trim();
+      if (!text) continue;
+      if (result.isFinal) {
+        finalTranscript = `${finalTranscript} ${text}`.trim();
+        interimTranscript = '';
+      } else {
+        interimTranscript = text;
+      }
     }
-    latest = text;
-    onPartial?.(text);
+    latest = `${finalTranscript} ${interimTranscript}`.trim();
+    if (latest) onPartial?.(latest);
+  };
+  recogniser.onspeechstart = () => {
+    if (silenceTimer) clearTimeout(silenceTimer);
+  };
+  recogniser.onspeechend = () => {
+    if (silenceTimer) clearTimeout(silenceTimer);
+    // Wait through a natural pause, then finish without making someone
+    // remember to tap the stop button after telling their story.
+    silenceTimer = setTimeout(() => recogniser.stop(), 3500);
   };
   recogniser.onerror = (event: any) => {
     if (event?.error === 'not-allowed' || event?.error === 'service-not-allowed') {
+      try { recogniser.stop(); } catch { /* Some engines already stopped. */ }
       fail(new MicrophoneDeniedError());
       return;
     }
     // "no-speech" and friends are ordinary outcomes, not failures.
+    // Explicitly close the engine: several Chromium builds fire `error`
+    // without a following `end`, leaving the next tap stuck in InvalidState.
+    try { recogniser.stop(); } catch { /* Some engines already stopped. */ }
     settle(latest.trim());
   };
-  recogniser.onend = () => settle(latest.trim());
+  recogniser.onend = () => {
+    if (silenceTimer) clearTimeout(silenceTimer);
+    settle(latest.trim());
+  };
 
   recogniser.start();
 

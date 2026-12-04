@@ -111,7 +111,7 @@ export const CategorySchemeListPage: React.FC = () => {
               {t('common.previous')}
             </Button>
             <span className="register">
-              Page {page} of {totalPages}
+              {t('common.pageOf', { page, total: totalPages })}
             </span>
             <Button
               variant="outline"

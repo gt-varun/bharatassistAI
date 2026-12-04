@@ -61,6 +61,26 @@ export function useOnboarding() {
     [steps.length]
   );
 
+  const goToStep = useCallback(
+    (targetIndex: number) => setIndex((current) => Math.max(0, Math.min(steps.length - 1, targetIndex))),
+    [steps.length]
+  );
+
+  const applyExtractedProfile = useCallback(
+    (profile: Partial<CitizenProfile>) => {
+      const extracted: Answers = {};
+      for (const definition of steps) {
+        if (!definition.field) continue;
+        const value = profile[definition.field];
+        if (typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean') {
+          extracted[definition.id] = typeof value === 'boolean' ? String(value) : value;
+        }
+      }
+      setAnswers((previous) => ({ ...previous, ...extracted }));
+    },
+    [steps]
+  );
+
   /** Answers mapped onto the profile shape the API expects. */
   const profileDraft = useMemo(() => {
     const draft: Partial<CitizenProfile> = {};
@@ -69,7 +89,11 @@ export function useOnboarding() {
       const value = answers[definition.id];
       if (value === undefined || value === '') continue;
       (draft as Record<string, unknown>)[definition.field] =
-        definition.kind === 'number' ? Number(value) : value;
+        definition.kind === 'number'
+          ? Number(value)
+          : definition.field === 'parentIncomeTaxPayer'
+            ? value === 'true'
+            : value;
     }
     return draft;
   }, [answers, steps]);
@@ -114,6 +138,8 @@ export function useOnboarding() {
     setAnswer,
     back,
     next,
+    goToStep,
+    applyExtractedProfile,
     save,
     profileDraft
   };

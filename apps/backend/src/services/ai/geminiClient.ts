@@ -5,8 +5,8 @@ import { logger } from '../../utils/logger.js';
  * The single entrypoint for LLM calls in BharatAssist AI (docs/rules.md #14
  * — no route handler, component, or script calls a model provider directly).
  *
- * Chat completions run on Groq (fast Llama inference) when GROQ_API_KEY is
- * set, per the user's request to switch providers. Embeddings stay on the
+ * Chat completions use configured local Ollama first, then Groq (fast Llama
+ * inference), then Gemini. Embeddings stay on the
  * Gemini embedding model — Groq does not expose an embeddings endpoint —
  * with the same zero-vector-triggers-local-fallback behaviour
  * `embeddingProvider.ts` already relied on. If neither key is configured,
@@ -30,6 +30,14 @@ import { logger } from '../../utils/logger.js';
 
 const GROQ_ENDPOINT = 'https://api.groq.com/openai/v1/chat/completions';
 export const EMBEDDING_MODEL = 'text-embedding-004';
+
+function getOllamaBaseUrl(): string {
+  return (process.env.OLLAMA_BASE_URL || '').replace(/\/$/, '');
+}
+
+function getOllamaModel(): string {
+  return process.env.OLLAMA_MODEL || 'llama3.1:8b';
+}
 
 function getGroqApiKey(): string {
   return process.env.GROQ_API_KEY || '';
@@ -67,7 +75,7 @@ export interface ChatCompletionResponse {
   text: string;
   sourceSchemeIds?: string[];
   /** Which provider actually answered — explainability metadata for the AI Gateway (services/ai/aiGateway.ts). */
-  provider: 'groq' | 'gemini' | 'offline';
+  provider: 'ollama' | 'groq' | 'gemini' | 'offline';
   model: string;
 }
 
@@ -116,6 +124,39 @@ async function chatViaGroq(options: ChatCompletionOptions): Promise<ChatCompleti
   return { text, sourceSchemeIds: [], provider: 'groq', model };
 }
 
+/** Ollama's OpenAI-compatible endpoint keeps local models behind the same gateway as hosted models. */
+async function chatViaOllama(options: ChatCompletionOptions): Promise<ChatCompletionResponse> {
+  const baseUrl = getOllamaBaseUrl();
+  if (!baseUrl) throw new Error('OLLAMA_BASE_URL is not set');
+
+  const messages: Array<{ role: 'system' | 'user'; content: string }> = [];
+  if (options.systemInstruction) messages.push({ role: 'system', content: options.systemInstruction });
+  messages.push({ role: 'user', content: buildUserContent(options.prompt, options.context) });
+
+  const model = getOllamaModel();
+  const response = await fetch(`${baseUrl.replace(/\/$/, '')}/chat/completions`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    // The assistant only needs a short, citizen-facing reply. Capping output
+    // avoids spending the whole request budget on an unnecessarily long
+    // generation from smaller local models such as Gemma 3 4B.
+    body: JSON.stringify({ model, messages, temperature: 0.2, max_tokens: 160, stream: false }),
+    signal: AbortSignal.timeout(60_000)
+  });
+
+  if (!response.ok) {
+    throw new Error(`Ollama chat completion failed (${response.status}).`);
+  }
+
+  const payload = (await response.json()) as any;
+  return {
+    text: payload?.choices?.[0]?.message?.content ?? '',
+    sourceSchemeIds: [],
+    provider: 'ollama',
+    model
+  };
+}
+
 async function chatViaGemini(options: ChatCompletionOptions): Promise<ChatCompletionResponse> {
   const { prompt, context, systemInstruction } = options;
 
@@ -131,14 +172,22 @@ async function chatViaGemini(options: ChatCompletionOptions): Promise<ChatComple
 }
 
 /**
- * Single entrypoint for chat/completion calls. Tries Groq first (if
- * configured), falls back to Gemini, and finally to a clearly-labelled
- * offline response — never throws for a missing key, only for a genuine
- * failure with no fallback left to try.
+ * Single entrypoint for chat/completion calls. A configured local Ollama
+ * model is preferred, followed by Groq and Gemini. Each unavailable provider
+ * falls through to the next; without any provider the app remains usable in
+ * a clearly-labelled offline mode.
  */
 export const generateChatCompletion = async (
   options: ChatCompletionOptions
 ): Promise<ChatCompletionResponse> => {
+  if (getOllamaBaseUrl()) {
+    try {
+      return await chatViaOllama(options);
+    } catch (error) {
+      logger.warn({ error }, 'Ollama chat completion failed; trying a hosted fallback');
+    }
+  }
+
   if (hasGroqKey()) {
     try {
       return await chatViaGroq(options);
@@ -196,12 +245,22 @@ export const generateEmbedding = async (text: string): Promise<number[]> => {
 };
 
 export interface AIHealthStatus {
-  provider: 'groq' | 'gemini' | 'none';
+  provider: 'ollama' | 'groq' | 'gemini' | 'none';
   reachable: boolean;
 }
 
 /** Health check utility — pings whichever chat provider is actually configured. */
 export const checkAIHealth = async (): Promise<AIHealthStatus> => {
+  if (getOllamaBaseUrl()) {
+    try {
+      await chatViaOllama({ prompt: 'Reply with the single word: ready', systemInstruction: 'Health check.' });
+      return { provider: 'ollama', reachable: true };
+    } catch (error) {
+      logger.error({ error }, 'Ollama health check failed');
+      return { provider: 'ollama', reachable: false };
+    }
+  }
+
   if (hasGroqKey()) {
     try {
       const res = await fetch(GROQ_ENDPOINT, {

@@ -10,6 +10,7 @@ import {
   type LucideIcon
 } from 'lucide-react';
 import { useUpcomingDeadlines } from '../../hooks/useUpcomingDeadlines';
+import { useOptionalAuth } from '../../auth/AuthContext';
 import { cn } from '../../lib/utils';
 
 interface TabItem {
@@ -58,7 +59,12 @@ interface MobileTabBarProps {
 export const MobileTabBar: React.FC<MobileTabBarProps> = ({ onOpenMore, moreOpen }) => {
   const { t } = useTranslation();
   const location = useLocation();
+  const auth = useOptionalAuth();
+  const isAuthenticated = Boolean(auth?.isAuthenticated);
   const { count: deadlineCount } = useUpcomingDeadlines();
+  const visibleTabs = isAuthenticated
+    ? TABS
+    : TABS.filter((tab) => ['/search', '/assistant'].includes(tab.to));
 
   const isActive = (tab: TabItem) => {
     if (moreOpen) return false;
@@ -81,8 +87,11 @@ export const MobileTabBar: React.FC<MobileTabBarProps> = ({ onOpenMore, moreOpen
       className="hide-on-keyboard fixed inset-x-0 bottom-0 z-30 border-t border-rule
                  bg-surface/95 pb-safe-b pl-safe-l pr-safe-r backdrop-blur-md lg:hidden"
     >
-      <ul className="grid h-[var(--tab-bar-h)] grid-cols-5">
-        {TABS.map((tab) => {
+      <ul
+        className="grid h-[var(--tab-bar-h)]"
+        style={{ gridTemplateColumns: `repeat(${visibleTabs.length + 1}, minmax(0, 1fr))` }}
+      >
+        {visibleTabs.map((tab) => {
           const Icon = tab.icon;
           const active = isActive(tab);
           const badgeCount = tab.to === '/saved' ? deadlineCount : 0;

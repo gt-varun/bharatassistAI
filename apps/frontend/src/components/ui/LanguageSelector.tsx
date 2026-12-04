@@ -1,9 +1,11 @@
-import React from 'react';
+import React, { useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Languages } from 'lucide-react';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from './select';
 import { getAvailableLanguages } from '../../i18n/config';
 import { cn } from '../../lib/utils';
+import { useOptionalAuth } from '../../auth/AuthContext';
+import { apiClient } from '../../api/client';
 
 interface LanguageSelectorProps {
   /** `compact` fits the sidebar rail; `full` is for settings and the landing page. */
@@ -16,11 +18,21 @@ export const LanguageSelector: React.FC<LanguageSelectorProps> = ({
   className
 }) => {
   const { t, i18n } = useTranslation();
+  const auth = useOptionalAuth();
   const languages = getAvailableLanguages();
   const current = languages.find((l) => l.code === i18n.language) ?? languages[0];
 
+  const selectLanguage = useCallback((code: string) => {
+    void i18n.changeLanguage(code);
+    // Keep the account preference in sync as well as the local device choice.
+    // Signup already sends this value when the account is created.
+    if (auth?.isAuthenticated) {
+      void apiClient.patch('/profile/settings', { preferredLanguage: code }).catch(() => undefined);
+    }
+  }, [auth?.isAuthenticated, i18n]);
+
   return (
-    <Select value={i18n.language || 'en'} onValueChange={(code) => i18n.changeLanguage(code)}>
+    <Select value={i18n.language || 'en'} onValueChange={selectLanguage}>
       <SelectTrigger
         aria-label={t("nav.changeLanguage")}
         className={cn(variant === 'compact' && 'h-9 text-[0.8125rem]', className)}

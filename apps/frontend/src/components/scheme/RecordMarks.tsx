@@ -5,6 +5,7 @@ import type { Scheme } from '@bharatassist/shared-types';
 import { Badge } from '../ui/badge';
 import { daysUntil, formatDate, isStale, recordRef, relativeVerified } from '../../lib/format';
 import { cn } from '../../lib/utils';
+import { useLiveTranslation } from '../../translation';
 
 /**
  * The register marks that appear on every scheme, wherever it is shown.
@@ -17,6 +18,9 @@ export const LevelMark: React.FC<{ level: Scheme['level']; state: Scheme['state'
   state
 }) => {
   const { t } = useTranslation();
+  const { texts: localizedState } = useLiveTranslation(state ? [state] : [], {
+    context: 'Indian state or union territory name'
+  });
 
   // A state's own name is a proper noun and stays as the register holds it;
   // only the fallback word is translated.
@@ -28,16 +32,31 @@ export const LevelMark: React.FC<{ level: Scheme['level']; state: Scheme['state'
   ) : (
     <Badge variant="state">
       <MapPin className="h-3 w-3" strokeWidth={2} />
-      {state || t('record.state')}
+      {localizedState[0] || state || t('record.state')}
     </Badge>
   );
 };
 
-export const StatusMark: React.FC<{ scheme: Pick<Scheme, 'status' | 'deadline'> }> = ({ scheme }) => {
+export const StatusMark: React.FC<{
+  scheme: Pick<Scheme, 'status' | 'deadline' | 'dataReviewStatus'>
+}> = ({ scheme }) => {
   const { t } = useTranslation();
   const left = daysUntil(scheme.deadline);
 
-  if (scheme.status === 'closed') {
+  if (scheme.dataReviewStatus === 'needs_review') {
+    return (
+      <>
+        <Badge variant="stale" title={t('record.reviewRequired')}>
+          {t('record.needsReview')}
+        </Badge>
+        {(scheme.status === 'closed' || (left !== null && left < 0)) && (
+          <Badge variant="closed">{t('record.closedShort')}</Badge>
+        )}
+      </>
+    );
+  }
+
+  if (scheme.status === 'closed' || (left !== null && left < 0)) {
     return <Badge variant="closed">{t('record.closedShort')}</Badge>;
   }
 
@@ -81,7 +100,11 @@ export const Provenance: React.FC<{ scheme: Scheme; className?: string }> = ({
   className
 }) => {
   const { t } = useTranslation();
-  const [verifiedKey, verifiedCount] = relativeVerified(scheme.lastVerifiedAt);
+  const { texts: localizedDepartment } = useLiveTranslation([scheme.department], {
+    context: 'Government department name'
+  });
+  const verified = relativeVerified(scheme.lastVerifiedAt);
+  const needsReview = scheme.dataReviewStatus === 'needs_review';
 
   return (
     /*
@@ -97,12 +120,14 @@ export const Provenance: React.FC<{ scheme: Scheme; className?: string }> = ({
      * shrink and actually do the truncating it was asked to do.
      */
     <p className={cn('register flex flex-wrap items-center gap-x-2 gap-y-1', className)}>
-      <span className="min-w-0 truncate text-ink-2">{scheme.department}</span>
+      <span className="min-w-0 truncate text-ink-2">{localizedDepartment[0] || scheme.department}</span>
       <span aria-hidden className="text-ink-4">
         ·
       </span>
-      <span className={isStale(scheme.lastVerifiedAt) ? 'text-ochre' : ''}>
-        {t(verifiedKey, verifiedCount)}
+      <span className={needsReview || isStale(scheme.lastVerifiedAt) ? 'text-ochre' : ''}>
+        {needsReview
+          ? t('record.notVerified')
+          : t(verified.key, verified.count === undefined ? undefined : { count: verified.count })}
       </span>
       <span aria-hidden className="text-ink-4">
         ·
@@ -118,8 +143,9 @@ export const Provenance: React.FC<{ scheme: Scheme; className?: string }> = ({
  * because provenance is the whole promise of the product.
  */
 export const VerificationStamp: React.FC<{ scheme: Scheme }> = ({ scheme }) => {
-  const { t } = useTranslation();
-  const stale = isStale(scheme.lastVerifiedAt);
+  const { t, i18n } = useTranslation();
+  const needsReview = scheme.dataReviewStatus === 'needs_review';
+  const stale = needsReview || isStale(scheme.lastVerifiedAt);
 
   return (
     <div
@@ -130,11 +156,17 @@ export const VerificationStamp: React.FC<{ scheme: Scheme }> = ({ scheme }) => {
     >
       <span className={cn('register-strong flex items-center gap-1.5', stale ? 'text-ochre' : 'text-sanction')}>
         {stale ? <CircleAlert className="h-3 w-3" /> : <CheckCircle2 className="h-3 w-3" />}
-        {stale ? t('record.recheckDue') : t('record.verifiedAgainstSource')}
+        {needsReview
+          ? t('record.notVerified')
+          : stale
+            ? t('record.recheckDue')
+            : t('record.verifiedAgainstSource')}
       </span>
-      <span className="font-mono text-[0.8125rem] font-medium text-ink">
-        {formatDate(scheme.lastVerifiedAt)}
-      </span>
+      {!needsReview && (
+        <span className="font-mono text-[0.8125rem] font-medium text-ink">
+          {formatDate(scheme.lastVerifiedAt, i18n.language)}
+        </span>
+      )}
       <span className="register text-ink-3">{recordRef(scheme.sourceRef, scheme.slug)}</span>
     </div>
   );

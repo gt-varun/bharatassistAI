@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import mongoose from 'mongoose';
+import { isPostgresObjectId } from '../../models/postgres.js';
 import { z } from 'zod';
 import { authenticate, AuthRequest } from '../../middlewares/auth.js';
 import { validate } from '../../middlewares/validate.js';
@@ -35,7 +35,7 @@ const patchSchema = z.object({
 
 /** Resolves a slug or an id to a scheme `_id`, or null if no such scheme. */
 async function resolveSchemeId(ref: string): Promise<string | null> {
-  if (mongoose.isValidObjectId(ref)) {
+  if (isPostgresObjectId(ref)) {
     const byId = await SchemeModel.findById(ref).select('_id');
     if (byId) return byId._id.toString();
   }

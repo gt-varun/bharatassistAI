@@ -3,12 +3,11 @@ import { logger } from '../../utils/logger.js';
 /**
  * Server-side speech-to-text.
  *
- * This is the *fallback* half of the voice input stack. A phone that can
- * recognise speech itself always should: it is free, it works on a weak
- * connection, and the audio never leaves the device. But Android's WebView
- * exposes no Web Speech API, older devices ship poor Indic language packs,
- * and desktop Firefox has nothing at all — so when the device cannot do it,
- * the recording comes here instead.
+ * This is the server fallback in the voice input stack. Native and browser
+ * recognisers may process audio locally or through their own speech service,
+ * depending on the platform. When neither recogniser is available and the
+ * user chooses the microphone, this route sends the recording to Groq for
+ * transcription. The interface explains these audio-processing choices.
  *
  * Groq is used because the project already depends on it for chat (see
  * services/ai/), so a deployment that can answer questions can also hear

@@ -7,7 +7,7 @@ import { CitizenProfileModel } from '../../models/CitizenProfile.js';
 import { EligibilityResultModel } from '../../models/EligibilityResult.js';
 import { SavedSchemeModel } from '../../models/SavedScheme.js';
 import { SchemeModel } from '../../models/Scheme.js';
-import { searchSchemes, getSchemeBySlugOrId, localiseScheme } from '../../services/ai/retrievalService.js';
+import { getSchemeBySlugOrId, localiseScheme } from '../../services/ai/retrievalService.js';
 import { semanticSearch } from '../../services/ai/vectorSearch.js';
 import { schemeIndexText } from '../../services/ai/embeddingProvider.js';
 import { rankSchemes } from '../../services/recommendations/scoringService.js';
@@ -60,19 +60,25 @@ router.get('/', authenticate, async (req: AuthRequest, res: Response, next: Next
     const lang = (req.query.lang as string) || req.user!.preferredLanguage || 'en';
     const limit = Math.min(20, Math.max(1, Number(req.query.limit) || 10));
 
-    // Candidate pool: same 50-record convention used by the eligibility
-    // slice's alternative-scheme finder — plenty at register scale, and
-    // hard-filtering + scoring below is what actually picks the winners.
-    const { schemes } = await searchSchemes({ limit: 50 });
+    // Rank the entire register. Paginating before scoring can silently hide a
+    // citizen's best state or national match behind unrelated recent rows.
+    const schemes = await SchemeModel.find({}).lean();
     const popularity = await popularityMap();
 
-    const ranked = rankSchemes(schemes, profile as any, popularity).slice(0, limit);
+    const beneficiaryGender = String(req.query.forGender || '').toLowerCase();
+    const rankingProfile = beneficiaryGender === 'female' ? { ...profile, gender: 'female' } : profile;
+    const ranked = rankSchemes(schemes, rankingProfile as any, popularity).slice(0, limit);
+    const highestScore = ranked[0]?.score ?? 0;
 
     return sendSuccess(res, {
       recommendations: ranked.map((r) => ({
         scheme: localiseScheme(r.scheme, lang),
         score: Math.round(r.score * 100) / 100,
-        matchedCriteria: r.matchedCriteria
+        // A relative rank among this citizen's current candidates, not an
+        // eligibility probability. The UI labels it accordingly.
+        matchPercent: highestScore > 0 ? Math.round((r.score / highestScore) * 100) : 0,
+        matchedCriteria: r.matchedCriteria,
+        missingCriteria: r.missingCriteria
       }))
     });
   } catch (error) {

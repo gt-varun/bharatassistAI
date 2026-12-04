@@ -23,6 +23,9 @@ import { LoadingState } from '../components/ui/LoadingState';
 import { useSavedSchemes } from '../hooks/useSavedSchemes';
 import { useSchemeRecords } from '../hooks/useSchemeRecords';
 import { cn } from '../lib/utils';
+import { useLiveTranslation } from '../translation';
+import { MicButton } from '../voice/MicButton';
+import { matchSpokenChoice, parseSpokenNumber } from '../onboarding';
 
 export interface QuestionItem {
   id: string;
@@ -66,7 +69,7 @@ interface CrossRecommendation {
 }
 
 export const EligibilityCheckerPage: React.FC = () => {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const [searchParams, setSearchParams] = useSearchParams();
   const slug = searchParams.get('scheme') ?? '';
 
@@ -131,6 +134,34 @@ export const EligibilityCheckerPage: React.FC = () => {
     staleTime: 60 * 1000
   });
 
+  const liveContent = React.useMemo(
+    () => [
+      ...savedSchemes.flatMap((scheme) => [scheme.name, scheme.department]),
+      ...(questionsData ? [questionsData.schemeName, ...questionsData.questions.flatMap((question) => [question.question, ...(question.options ?? [])])] : []),
+      ...(evalResult ? [
+        evalResult.schemeName,
+        ...evalResult.reasons,
+        ...evalResult.missingRequirements,
+        ...evalResult.alternativeSchemes.flatMap((alt) => [alt.schemeName, alt.reasonRecommended, ...alt.matchedCriteria])
+      ] : []),
+      ...(crossRecs ?? []).flatMap(({ scheme, matchedCriteria }) => [
+        scheme.name,
+        scheme.department,
+        scheme.benefitSummary,
+        ...matchedCriteria
+      ])
+    ].filter((text): text is string => Boolean(text?.trim())),
+    [savedSchemes, questionsData, evalResult, crossRecs]
+  );
+  const { texts: localizedContent } = useLiveTranslation(liveContent, {
+    context: 'Eligibility questions and results for a government scheme',
+    enabled: i18n.language !== 'en'
+  });
+  const localize = (source: string) => {
+    const index = liveContent.indexOf(source);
+    return index >= 0 ? localizedContent[index] || source : source;
+  };
+
   const handleAnswerChange = (field: string, value: any) => {
     setAnswers((prev) => ({ ...prev, [field]: value }));
   };
@@ -188,10 +219,10 @@ export const EligibilityCheckerPage: React.FC = () => {
                       className="flex w-full flex-col justify-between rounded-lg border border-rule bg-surface p-5 text-left transition-colors hover:border-sanction hover:bg-sanction-tint/30"
                     >
                       <span className="font-display text-[1rem] font-semibold text-ink">
-                        {s.name}
+                        {localize(s.name)}
                       </span>
                       <span className="mt-2 register text-ink-3">
-                        Issued by {s.department}
+                        {t('schemeDetails.issuedBy')} {localize(s.department)}
                       </span>
                     </button>
                   </li>
@@ -244,7 +275,7 @@ export const EligibilityCheckerPage: React.FC = () => {
           className="mb-6 inline-flex items-center gap-1.5 text-[0.875rem] text-ink-2 hover:text-ink"
         >
           <ArrowLeft className="h-4 w-4" />
-          Back to {evalResult.schemeName}
+          {t('checklist.backToSchemeNamed', { scheme: localize(evalResult.schemeName) })}
         </Link>
 
         {/* Outcome Header Banner */}
@@ -268,14 +299,10 @@ export const EligibilityCheckerPage: React.FC = () => {
             )}
             <div>
               <span className="register uppercase tracking-wider text-xs font-bold">
-                {isEligible ? 'Eligible' : isPartial ? 'Partially Eligible' : 'Not Eligible'}
+                {t(isEligible ? 'eligibility.ui.resultEligible' : isPartial ? 'eligibility.ui.resultPartial' : 'eligibility.ui.resultNotEligible')}
               </span>
               <h1 className="font-display text-2xl font-bold">
-                {isEligible
-                  ? `You qualify for ${evalResult.schemeName}`
-                  : isPartial
-                    ? `You partially meet requirements for ${evalResult.schemeName}`
-                    : `You do not currently qualify for ${evalResult.schemeName}`}
+                {t(isEligible ? 'eligibility.ui.qualifiedFor' : isPartial ? 'eligibility.ui.partiallyMeets' : 'eligibility.ui.notQualifiedFor', { scheme: localize(evalResult.schemeName) })}
               </h1>
             </div>
           </div>
@@ -288,13 +315,13 @@ export const EligibilityCheckerPage: React.FC = () => {
             <div className="rounded-lg border border-rule bg-surface p-5">
               <h2 className="flex items-center gap-2 font-display text-[1rem] font-semibold text-ink">
                 <Check className="h-4 w-4 text-sanction" />
-                Matched Requirements ({evalResult.reasons.length})
+                {t('eligibility.ui.matchedRequirements', { count: evalResult.reasons.length })}
               </h2>
               <ul className="mt-4 space-y-2.5">
                 {evalResult.reasons.map((reason, idx) => (
                   <li key={idx} className="flex items-start gap-2 text-[0.875rem] text-ink-2">
                     <span className="mt-1 h-1.5 w-1.5 rounded-full bg-sanction shrink-0" />
-                    <span>{reason}</span>
+                    <span>{localize(reason)}</span>
                   </li>
                 ))}
               </ul>
@@ -306,13 +333,13 @@ export const EligibilityCheckerPage: React.FC = () => {
             <div className="rounded-lg border border-rule bg-surface p-5">
               <h2 className="flex items-center gap-2 font-display text-[1rem] font-semibold text-ink">
                 <AlertTriangle className="h-4 w-4 text-ochre" />
-                Unmatched or Missing Criteria ({evalResult.missingRequirements.length})
+                {t('eligibility.ui.missingCriteria', { count: evalResult.missingRequirements.length })}
               </h2>
               <ul className="mt-4 space-y-2.5">
                 {evalResult.missingRequirements.map((missing, idx) => (
                   <li key={idx} className="flex items-start gap-2 text-[0.875rem] text-ink-2">
                     <span className="mt-1 h-1.5 w-1.5 rounded-full bg-ochre shrink-0" />
-                    <span>{missing}</span>
+                    <span>{localize(missing)}</span>
                   </li>
                 ))}
               </ul>
@@ -338,16 +365,16 @@ export const EligibilityCheckerPage: React.FC = () => {
                 >
                   <div>
                     <h3 className="font-display text-[1rem] font-semibold text-ink">
-                      {alt.schemeName}
+                      {localize(alt.schemeName)}
                     </h3>
                     <p className="mt-2 text-[0.875rem] font-medium text-sanction">
-                      {alt.reasonRecommended}
+                      {localize(alt.reasonRecommended)}
                     </p>
                     {alt.matchedCriteria.length > 0 && (
                       <ul className="mt-3 space-y-1">
                         {alt.matchedCriteria.slice(0, 2).map((m, i) => (
                           <li key={i} className="text-micro text-ink-3 truncate">
-                            • {m}
+                            • {localize(m)}
                           </li>
                         ))}
                       </ul>
@@ -372,11 +399,13 @@ export const EligibilityCheckerPage: React.FC = () => {
         {crossRecs && crossRecs.length > 0 && (
           <div className="mt-10">
             <h2 className="font-display text-xl font-bold text-ink">
-              Because you {isEligible ? 'qualify' : 'may qualify'} for {evalResult.schemeName}
+              {t('eligibility.ui.becauseYouMatch', {
+                status: t(isEligible ? 'eligibility.ui.resultEligible' : 'eligibility.ui.resultPartial'),
+                scheme: evalResult.schemeName
+              })}
             </h2>
             <p className="mt-1 text-[0.875rem] text-ink-2">
-              Your profile was checked, deterministically, against these schemes too — you may
-              qualify for them as well.
+              {t('eligibility.ui.crossRecommendationDescription')}
             </p>
 
             <div className="mt-4 grid gap-4 sm:grid-cols-2">
@@ -388,7 +417,7 @@ export const EligibilityCheckerPage: React.FC = () => {
                   <div>
                     <div className="flex items-center justify-between gap-2">
                       <h3 className="font-display text-[1rem] font-semibold text-ink">
-                        {rec.scheme.name}
+                        {localize(rec.scheme.name)}
                       </h3>
                       <span
                         className={cn(
@@ -396,15 +425,15 @@ export const EligibilityCheckerPage: React.FC = () => {
                           rec.status === 'eligible' ? 'text-sanction' : 'text-ochre'
                         )}
                       >
-                        {rec.status === 'eligible' ? 'Eligible' : 'Partially eligible'}
+                        {t(rec.status === 'eligible' ? 'eligibility.ui.resultEligible' : 'eligibility.ui.resultPartial')}
                       </span>
                     </div>
-                    <p className="mt-2 text-[0.875rem] text-ink-2">{rec.scheme.benefitSummary}</p>
+                    <p className="mt-2 text-[0.875rem] text-ink-2">{localize(rec.scheme.benefitSummary)}</p>
                     {rec.matchedCriteria.length > 0 && (
                       <ul className="mt-3 space-y-1">
                         {rec.matchedCriteria.slice(0, 2).map((m, i) => (
                           <li key={i} className="text-micro text-ink-3 truncate">
-                            • {m}
+                            • {localize(m)}
                           </li>
                         ))}
                       </ul>
@@ -415,7 +444,7 @@ export const EligibilityCheckerPage: React.FC = () => {
                       <Link to={`/eligibility?scheme=${rec.scheme.slug}`}>{t('schemeDetails.checkEligibility')}</Link>
                     </Button>
                     <Button variant="ghost" size="sm" asChild>
-                      <Link to={`/schemes/${rec.scheme.slug}`}>View</Link>
+                      <Link to={`/schemes/${rec.scheme.slug}`}>{t('schemeDetails.viewScheme')}</Link>
                     </Button>
                   </div>
                 </div>
@@ -451,6 +480,40 @@ export const EligibilityCheckerPage: React.FC = () => {
   const currentQ = questions[currentStep];
   const isLast = currentStep === questions.length - 1;
   const currentAnswer = answers[currentQ.field] ?? '';
+  const questionOptions = currentQ.options ?? (currentQ.type === 'boolean' ? ['true', 'false'] : []);
+
+  const handleSpokenAnswer = (spoken: string) => {
+    if (currentQ.type === 'number') {
+      const number = parseSpokenNumber(spoken, i18n.language);
+      if (number !== null) handleAnswerChange(currentQ.field, number);
+      return;
+    }
+
+    if (currentQ.type === 'text') {
+      handleAnswerChange(currentQ.field, spoken.trim());
+      return;
+    }
+
+    if (questionOptions.length) {
+      const choices = questionOptions.map((value) => ({
+        value,
+        label: value === 'true' ? t('profile.yes') : value === 'false' ? t('profile.no') : localize(value)
+      }));
+      const labels = Object.fromEntries(choices.map((choice) => [choice.value, choice.label ?? choice.value]));
+      const matched = matchSpokenChoice(spoken, choices, labels);
+      if (!matched) return;
+
+      if (currentQ.type === 'multiselect') {
+        const selected = Array.isArray(currentAnswer) ? currentAnswer as string[] : [];
+        handleAnswerChange(
+          currentQ.field,
+          selected.includes(matched) ? selected : [...selected, matched]
+        );
+      } else {
+        handleAnswerChange(currentQ.field, matched);
+      }
+    }
+  };
 
   return (
     <PageBody>
@@ -459,13 +522,13 @@ export const EligibilityCheckerPage: React.FC = () => {
         className="mb-6 inline-flex items-center gap-1.5 text-[0.875rem] text-ink-2 hover:text-ink"
       >
         <ArrowLeft className="h-4 w-4" />
-        Back to {questionsData.schemeName}
+        {t('checklist.backToSchemeNamed', { scheme: localize(questionsData.schemeName) })}
       </Link>
 
       <PageHeader
         eyebrow={t('eligibility.ui.eyebrow')}
-        title={questionsData.schemeName}
-        description={`Answer ${questions.length} scheme questions to verify your eligibility.`}
+        title={localize(questionsData.schemeName)}
+        description={t('eligibility.ui.answerQuestions', { count: questions.length })}
       />
 
       {/* Progress Bar */}
@@ -477,7 +540,7 @@ export const EligibilityCheckerPage: React.FC = () => {
           />
         </div>
         <span className="register-strong shrink-0">
-          Question {currentStep + 1} of {questions.length}
+          {t('eligibility.ui.question', { current: currentStep + 1, total: questions.length })}
         </span>
       </div>
 
@@ -489,25 +552,24 @@ export const EligibilityCheckerPage: React.FC = () => {
         }}
         className="mt-8 rounded-xl border border-rule bg-surface p-6 sm:p-8"
       >
-        <div className="flex items-center justify-between gap-2">
-          <span className="register uppercase tracking-wider text-xs text-ink-3">
-            Field: {currentQ.field}
-          </span>
-          {currentQ.prefilled && (
+        {currentQ.prefilled && (
+          <div className="mb-3">
             <span className="register-strong inline-flex items-center gap-1 rounded-md bg-sanction-tint px-2.5 py-1 text-micro text-sanction">
               <Check className="h-3 w-3" />
               {t('eligibility.ui.prefilled')}
             </span>
-          )}
-        </div>
+          </div>
+        )}
 
         <h2 className="mt-3 font-display text-xl font-semibold text-ink">
-          {t(currentQ.questionKey, { defaultValue: currentQ.question })}
+          {i18n.exists(currentQ.questionKey)
+            ? t(currentQ.questionKey)
+            : localize(currentQ.question)}
         </h2>
 
         {/* Input Rendering */}
         <div className="mt-6 max-w-md">
-          {currentQ.type === 'select' && currentQ.options ? (
+          {(currentQ.type === 'select' || currentQ.type === 'boolean') && questionOptions.length ? (
             <Select
               value={String(currentAnswer)}
               onValueChange={(val) => handleAnswerChange(currentQ.field, val)}
@@ -516,13 +578,38 @@ export const EligibilityCheckerPage: React.FC = () => {
                 <SelectValue placeholder={t('eligibility.ui.selectOption')} />
               </SelectTrigger>
               <SelectContent>
-                {currentQ.options.map((opt) => (
+                {questionOptions.map((opt) => (
                   <SelectItem key={opt} value={opt}>
-                    {opt}
+                    {questionOptions.length === 2 && questionOptions.includes('true') && questionOptions.includes('false')
+                      ? opt === 'true' ? t('profile.yes') : t('profile.no')
+                      : localize(opt)}
                   </SelectItem>
                 ))}
               </SelectContent>
             </Select>
+          ) : currentQ.type === 'multiselect' && questionOptions.length ? (
+            <div className="flex flex-wrap gap-2">
+              {questionOptions.map((option) => {
+                const selected = Array.isArray(currentAnswer) && currentAnswer.includes(option);
+                return (
+                  <Button
+                    key={option}
+                    type="button"
+                    variant={selected ? 'default' : 'outline'}
+                    aria-pressed={selected}
+                    onClick={() => {
+                      const current = Array.isArray(currentAnswer) ? currentAnswer as string[] : [];
+                      handleAnswerChange(
+                        currentQ.field,
+                        selected ? current.filter((item) => item !== option) : [...current, option]
+                      );
+                    }}
+                  >
+                    {localize(option)}
+                  </Button>
+                );
+              })}
+            </div>
           ) : currentQ.type === 'number' ? (
             <Input
               type="number"
@@ -547,6 +634,10 @@ export const EligibilityCheckerPage: React.FC = () => {
           )}
         </div>
 
+        <div className="mt-5 flex justify-center">
+          <MicButton size="lg" showTranscript showPrivacyNotice onResult={handleSpokenAnswer} />
+        </div>
+
         {/* Card Actions */}
         <div className="mt-8 flex items-center justify-between border-t border-rule pt-6">
           {currentStep > 0 ? (
@@ -563,10 +654,10 @@ export const EligibilityCheckerPage: React.FC = () => {
             disabled={evaluateMutation.isPending}
           >
             {evaluateMutation.isPending
-              ? 'Evaluating...'
+              ? t('common.working')
               : isLast
-                ? 'Check Eligibility'
-                : 'Next Question'}
+                ? t('eligibility.ui.checkNow')
+                : t('common.next')}
             {!evaluateMutation.isPending && <ArrowRight className="h-4 w-4" />}
           </Button>
         </div>

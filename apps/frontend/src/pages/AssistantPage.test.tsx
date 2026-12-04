@@ -94,14 +94,58 @@ describe('AssistantPage Component Tests', () => {
 
     renderComponent(['/assistant']);
 
-    const textarea = screen.getByPlaceholderText(/Ask about eligibility, documents/i);
+    const textarea = screen.getByPlaceholderText(/Ask a question about any government scheme/i);
     fireEvent.change(textarea, { target: { value: 'Is there a scheme for buying spaceships?' } });
     fireEvent.submit(textarea.closest('form')!);
 
     await waitFor(() => {
       expect(screen.getByText(/No matching verified scheme found/i)).toBeDefined();
-      expect(screen.getByText(/We could not find any verified government scheme/i)).toBeDefined();
+      expect(screen.getByText(/I couldn't find a verified scheme that matches this yet/i)).toBeDefined();
     });
+  });
+
+  it('shows grounded central scheme cards for a guest recommendation query', async () => {
+    const scheme = {
+      _id: 'scheme-girl-1',
+      name: 'Girl Student Scholarship',
+      slug: 'girl-student-scholarship',
+      level: 'central',
+      state: null,
+      status: 'open',
+      dataReviewStatus: 'verified',
+      lastVerifiedAt: '2026-01-01T00:00:00.000Z',
+      shortDescription: 'Support for eligible girl students.',
+      fullDescription: 'Support for eligible girl students.',
+      benefitSummary: '₹10,000',
+      targetSegments: ['student', 'women'],
+      translations: {},
+      requiredDocuments: [],
+      commonMistakes: [],
+      eligibilityRules: {}
+    };
+    vi.spyOn(apiClient, 'post').mockResolvedValueOnce({
+      data: {
+        success: true,
+        data: {
+          conversationId: null,
+          message: { content: 'These central schemes may fit girls. Tell me your state for state schemes.', sourceSchemeIds: ['scheme-girl-1'] },
+          sources: [{ id: 'scheme-girl-1', slug: 'girl-student-scholarship', name: scheme.name }],
+          noMatch: false,
+          intent: 'recommend'
+        }
+      }
+    } as any);
+    const get = vi.spyOn(apiClient, 'get').mockResolvedValueOnce({
+      data: { success: true, data: scheme }
+    } as any);
+
+    renderComponent(['/assistant']);
+    const textarea = screen.getByPlaceholderText(/Ask a question about any government scheme/i);
+    fireEvent.change(textarea, { target: { value: 'What schemes are suitable for girls?' } });
+    fireEvent.submit(textarea.closest('form')!);
+
+    expect((await screen.findAllByRole('link', { name: 'Girl Student Scholarship' })).length).toBeGreaterThan(1);
+    expect(get).toHaveBeenCalledWith('/schemes/girl-student-scholarship', { params: { lang: 'en' } });
   });
 
   it('renders scoped scheme notification banner when scheme param is provided', async () => {

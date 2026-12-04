@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../ui/select';
 import { Label } from '../ui/label';
 import { BENEFIT_TYPES, INCOME_BANDS, SEGMENTS, STATES } from '../../lib/taxonomy';
+import { useLiveTranslation } from '../../translation';
 
 export interface Filters {
   level: string;
@@ -32,6 +33,9 @@ interface FilterPanelProps {
 /** One control per column the register is indexed on. */
 export const FilterPanel: React.FC<FilterPanelProps> = ({ filters, onChange }) => {
   const { t } = useTranslation();
+  const { texts: localizedStates } = useLiveTranslation(STATES, {
+    context: 'Indian state and union territory names'
+  });
   const field = (
     key: keyof Filters,
     label: string,
@@ -70,7 +74,7 @@ export const FilterPanel: React.FC<FilterPanelProps> = ({ filters, onChange }) =
         'state',
         t('search.state'),
         t('search.stateAny'),
-        STATES.map((s) => ({ value: s, label: s }))
+        STATES.map((s, index) => ({ value: s, label: localizedStates[index] || s }))
       )}
 
       {field(

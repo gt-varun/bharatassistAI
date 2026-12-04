@@ -8,17 +8,17 @@ Companion to `prd.md` and `repo-setup.md`. This covers how the team actually wor
 
 - Node.js LTS (18.x or 20.x)
 - pnpm (or yarn, whichever the team locks in during foundation setup)
-- MongoDB Atlas account (shared dev cluster, or local MongoDB for offline dev)
+- PostgreSQL 18 running locally; Docker is not required
 - Cloudinary account (for document/image upload testing)
 - Gemini API key (for AI Assistant work)
 - Git
 
 ## 2. First-Time Local Setup
 
-1. Clone the repo, install dependencies at the root (workspace install).
-2. Copy `.env.example` → `.env` in both `apps/frontend` and `apps/backend`; fill in dev-cluster MongoDB URI, JWT secrets (any dev value), Cloudinary dev credentials, Gemini dev API key.
-3. Run the seed script to populate a small set of sample schemes, sample citizen profiles, and one test user — this is the data every module builds against so everyone sees the same records locally.
-4. Start backend, then frontend. Confirm the vertical-slice check from `repo-setup.md` §1.8 still passes on your machine (login works, one seeded scheme loads end-to-end).
+1. Clone the repo and run `pnpm install` at the root.
+2. Install PostgreSQL 18 and create a local database/user. Copy `apps/backend/.env.example` to `apps/backend/.env` and set `DATABASE_URL`, `JWT_SECRET`, and `JWT_REFRESH_SECRET`.
+3. Run `pnpm --filter @bharatassist/backend run sync-indexes` to create the PostgreSQL tables/indexes, then `pnpm seed` to load the local scheme catalogue and development account/profile.
+4. Start the backend and frontend with `pnpm --filter @bharatassist/backend dev` and `pnpm --filter @bharatassist/frontend dev`.
 
 ## 3. Repo Conventions
 

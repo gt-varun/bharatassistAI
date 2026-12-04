@@ -21,8 +21,9 @@ import { registerBackInterceptor } from '../../native/backButton';
  * are identical; only the furniture changes.
  */
 function PageLoading() {
+  const { t } = useTranslation();
   return (
-    <div className="flex h-full min-h-[40vh] items-center justify-center" role="status" aria-label="Loading page">
+    <div className="flex h-full min-h-[40vh] items-center justify-center" role="status" aria-label={t('common.loading')}>
       <div className="h-8 w-8 animate-spin rounded-full border-2 border-muted border-t-primary" />
     </div>
   );

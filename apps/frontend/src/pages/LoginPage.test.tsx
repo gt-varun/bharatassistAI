@@ -1,0 +1,138 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { fireEvent, render, screen } from '@testing-library/react';
+import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { AuthProvider } from '../auth/AuthContext';
+import { apiClient, clearAuthTokens } from '../api/client';
+import '../i18n/config';
+import { LoginPage } from './LoginPage';
+
+const speechMock = vi.hoisted(() => ({ turns: 0 }));
+
+vi.mock('../voice', () => ({
+  MicButton: ({ onResult }: { onResult: (text: string) => void }) => (
+    <button
+      type="button"
+      onClick={() => {
+        onResult(speechMock.turns++ === 0
+          ? 'nine eight seven six five four three two one zero'
+          : 'one two three four five six');
+      }}
+    >
+      Tap to speak
+    </button>
+  )
+}));
+
+const makeSession = (user: Record<string, unknown>) => ({
+  data: {
+    success: true,
+    data: {
+      user: { _id: 'citizen-1', preferredLanguage: 'en', ...user },
+      accessToken: 'access-token',
+      refreshToken: 'refresh-token'
+    }
+  }
+});
+
+function renderLogin() {
+  return render(
+    <AuthProvider>
+      <MemoryRouter initialEntries={['/login']}>
+        <Routes>
+          <Route path="/login" element={<LoginPage />} />
+          <Route path="/dashboard" element={<p>Dashboard is ready</p>} />
+        </Routes>
+      </MemoryRouter>
+    </AuthProvider>
+  );
+}
+
+describe('LoginPage happy paths', () => {
+  beforeEach(() => {
+    vi.restoreAllMocks();
+    speechMock.turns = 0;
+    clearAuthTokens();
+    localStorage.removeItem('bharatassist_user');
+  });
+
+  it('creates a phone account with a typed number and verified SMS code', async () => {
+    const post = vi.spyOn(apiClient, 'post')
+      .mockResolvedValueOnce({ data: { success: true, data: { message: 'OTP sent' } } } as any)
+      .mockResolvedValueOnce(makeSession({ phone: '+919876543210' }) as any);
+
+    renderLogin();
+    fireEvent.change(screen.getByLabelText('Mobile number'), { target: { value: '9876543210' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Send code' }));
+
+    fireEvent.change(await screen.findByLabelText('6-digit code'), { target: { value: '123456' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Sign in' }));
+
+    expect(await screen.findByText('Dashboard is ready')).toBeDefined();
+    expect(post).toHaveBeenNthCalledWith(1, '/auth/send-otp', { phone: '9876543210' });
+    expect(post).toHaveBeenNthCalledWith(2, '/auth/verify-otp', {
+      phone: '9876543210',
+      otp: '123456',
+      preferredLanguage: 'en'
+    });
+  });
+
+  it('signs up by speaking the phone number and SMS code', async () => {
+    const post = vi.spyOn(apiClient, 'post')
+      .mockResolvedValueOnce({ data: { success: true, data: { message: 'OTP sent' } } } as any)
+      .mockResolvedValueOnce(makeSession({ phone: '+919876543210' }) as any);
+
+    renderLogin();
+    fireEvent.click(screen.getByRole('button', { name: 'Tap to speak' }));
+    expect(screen.getByLabelText('Mobile number')).toHaveProperty('value', '9876543210');
+    fireEvent.click(screen.getByRole('button', { name: 'Send code' }));
+
+    await screen.findByLabelText('6-digit code');
+    fireEvent.click(screen.getByRole('button', { name: 'Tap to speak' }));
+    expect(screen.getByLabelText('6-digit code')).toHaveProperty('value', '123456');
+    fireEvent.click(screen.getByRole('button', { name: 'Sign in' }));
+
+    expect(await screen.findByText('Dashboard is ready')).toBeDefined();
+    expect(post).toHaveBeenNthCalledWith(2, '/auth/verify-otp', {
+      phone: '9876543210',
+      otp: '123456',
+      preferredLanguage: 'en'
+    });
+  });
+
+  it('registers by email and password, then continues into the app', async () => {
+    const post = vi.spyOn(apiClient, 'post')
+      .mockResolvedValueOnce(makeSession({ email: 'citizen@example.com' }) as any);
+
+    renderLogin();
+    fireEvent.click(screen.getByRole('button', { name: 'Email' }));
+    fireEvent.click(screen.getByRole('button', { name: 'New here? Create an account' }));
+    fireEvent.change(screen.getByLabelText('Email address'), { target: { value: 'citizen@example.com' } });
+    fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'safe-password-123' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Create account' }));
+
+    expect(await screen.findByText('Dashboard is ready')).toBeDefined();
+    expect(post).toHaveBeenCalledWith('/auth/register', {
+      email: 'citizen@example.com',
+      password: 'safe-password-123',
+      preferredLanguage: 'en'
+    });
+  });
+
+  it('signs in with an existing email and password', async () => {
+    const post = vi.spyOn(apiClient, 'post')
+      .mockResolvedValueOnce(makeSession({ email: 'citizen@example.com' }) as any);
+
+    renderLogin();
+    fireEvent.click(screen.getByRole('button', { name: 'Email' }));
+    fireEvent.change(screen.getByLabelText('Email address'), { target: { value: 'citizen@example.com' } });
+    fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'safe-password-123' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Sign in' }));
+
+    expect(await screen.findByText('Dashboard is ready')).toBeDefined();
+    expect(post).toHaveBeenCalledWith('/auth/login', {
+      email: 'citizen@example.com',
+      password: 'safe-password-123',
+      preferredLanguage: 'en'
+    });
+  });
+});

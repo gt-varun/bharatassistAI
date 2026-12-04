@@ -42,6 +42,7 @@ const optionalAuth = async (req: AuthRequest, _res: Response, next: NextFunction
 const messageSchema = z.object({
   message: z.string().trim().min(1, 'message is required').max(2000),
   schemeId: z.string().trim().min(1).optional(),
+  contextSchemeIds: z.array(z.string().trim().min(1).max(100)).max(5).optional(),
   conversationId: z.string().trim().min(1).optional(),
   language: z.string().trim().min(2).max(5).optional()
 });
@@ -63,6 +64,7 @@ router.post('/message', optionalAuth, async (req: AuthRequest, res: Response, ne
     const result = await handleAssistantMessage({
       message: parsed.data.message,
       schemeId: parsed.data.schemeId,
+      contextSchemeIds: parsed.data.contextSchemeIds,
       conversationId: parsed.data.conversationId,
       userId: req.user?.userId,
       language

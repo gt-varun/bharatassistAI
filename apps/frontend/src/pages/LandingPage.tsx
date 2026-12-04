@@ -6,8 +6,8 @@ import {
   ArrowRight,
   LayoutGrid,
   ListChecks,
+  Mic,
   Search,
-  MessagesSquare,
   ShieldCheck,
   FileText,
   Languages as LanguagesIcon
@@ -84,7 +84,7 @@ function useTypedPlaceholder(phrases: string[]) {
 }
 
 export const LandingPage: React.FC = () => {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const navigate = useNavigate();
   const [query, setQuery] = useState('');
   const [quickMatchOpen, setQuickMatchOpen] = useState(false);
@@ -129,12 +129,9 @@ export const LandingPage: React.FC = () => {
     }, null);
   }, [recent]);
 
-  /**
-   * The register itself is behind sign-in, so every call to action on this
-   * page goes to the door — carrying where the visitor was actually headed,
-   * which /login replays once they are through.
-   */
-  const enter = (intended: string) => navigate('/login', { state: { from: intended } });
+  // Scheme discovery is public. Account-specific actions prompt for sign-in
+  // only when the visitor chooses to save or manage personal information.
+  const enter = (intended: string) => navigate(intended);
 
   const runSearch = (e: React.FormEvent) => {
     e.preventDefault();
@@ -219,10 +216,10 @@ export const LandingPage: React.FC = () => {
                   </a>
                 </Button>
                 <Button variant="outline" size="sm" asChild>
-                  <a href="#languages">
-                    <MessagesSquare className="h-4 w-4 text-ink-3" />
+                  <Link to="/assistant">
+                    <Mic className="h-4 w-4 text-ink-3" />
                     {t('assistant.eyebrow')}
-                  </a>
+                  </Link>
                 </Button>
               </div>
             </div>
@@ -264,7 +261,7 @@ export const LandingPage: React.FC = () => {
               </dl>
               <p className="hair-top mt-1 pt-3 register">
                 {lastVerified
-                  ? t('landing.lastVerified', { date: formatDate(lastVerified) })
+                  ? t('landing.lastVerified', { date: formatDate(lastVerified, i18n.language) })
                   : t('landing.awaitingConnection')}
               </p>
             </aside>

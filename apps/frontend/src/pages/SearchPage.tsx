@@ -23,6 +23,7 @@ import {
 import { useSavedSchemes } from '../hooks/useSavedSchemes';
 import { benefitLabelKey, incomeLabelKey, segmentLabelKey } from '../lib/taxonomy';
 import { cn } from '../lib/utils';
+import { useLiveTranslation } from '../translation';
 
 const PAGE_SIZE = 10;
 
@@ -57,7 +58,7 @@ function chipLabel(t: TFunction, key: keyof Filters, value: string): string {
 }
 
 export const SearchPage: React.FC = () => {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const [searchParams, setSearchParams] = useSearchParams();
   const { isSaved, toggle } = useSavedSchemes();
 
@@ -71,6 +72,10 @@ export const SearchPage: React.FC = () => {
     incomeBand: searchParams.get('incomeBand') ?? '',
     status: searchParams.get('status') ?? ''
   }));
+  const { texts: localizedStateChip } = useLiveTranslation(filters.state ? [filters.state] : [], {
+    context: 'Indian state or union territory name',
+    enabled: i18n.language !== 'en'
+  });
   const [sort, setSort] = useState(searchParams.get('sort') ?? 'relevance');
   const [page, setPage] = useState(Number(searchParams.get('page') ?? 1));
   const [filtersOpen, setFiltersOpen] = useState(false);
@@ -138,8 +143,12 @@ export const SearchPage: React.FC = () => {
     () =>
       (Object.keys(filters) as (keyof Filters)[])
         .filter((key) => filters[key])
-        .map((key) => ({ key, value: filters[key], label: chipLabel(t, key, filters[key]) })),
-    [filters]
+        .map((key) => ({
+          key,
+          value: filters[key],
+          label: key === 'state' ? localizedStateChip[0] || filters[key] : chipLabel(t, key, filters[key])
+        })),
+    [filters, t, localizedStateChip]
   );
 
   const hasCriteria = Boolean(query) || activeChips.length > 0;
@@ -222,13 +231,11 @@ export const SearchPage: React.FC = () => {
                 'Searching…'
               ) : (
                 <>
-                  <span className="font-semibold text-ink">{total}</span>{' '}
-                  {total === 1 ? 'scheme' : 'schemes'}
-                  {hasCriteria ? ' match' : ' on the register'}
+                  <span className="font-semibold text-ink">{t('search.resultCount', { count: total })}</span>{' '}
+                  {t(hasCriteria ? 'search.matchLabel' : 'search.inRegister')}
                   {total > PAGE_SIZE && (
                     <span className="text-ink-3">
-                      {' '}
-                      · page {page} of {totalPages}
+                      {' · '}{t('common.pageOf', { page, total: totalPages })}
                     </span>
                   )}
                 </>
@@ -246,7 +253,7 @@ export const SearchPage: React.FC = () => {
                 onClick={() => setFiltersOpen(true)}
               >
                 <SlidersHorizontal className="h-4 w-4 text-ink-3" />
-                Filters
+                {t('search.filters')}
                 {activeChips.length > 0 && (
                   <span className="rounded bg-sanction px-1.5 font-mono text-micro text-white">
                     {activeChips.length}
@@ -366,7 +373,7 @@ export const SearchPage: React.FC = () => {
                   {t('common.previous')}
                 </Button>
                 <span className="register">
-                  Page {page} of {totalPages}
+                  {t('common.pageOf', { page, total: totalPages })}
                 </span>
                 <Button
                   variant="outline"
@@ -408,7 +415,7 @@ export const SearchPage: React.FC = () => {
               {t('search.reset')}
             </Button>
             <Button className="flex-1" onClick={() => setFiltersOpen(false)}>
-              Show {total} {total === 1 ? 'scheme' : 'schemes'}
+              {t('search.count', { count: total })}
             </Button>
           </div>
         </DialogContent>

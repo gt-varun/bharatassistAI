@@ -160,12 +160,12 @@ describe('questionGenerator', () => {
       expect(questions.find((q) => q.field === 'occupationCategory')?.currentValue).toBe('student');
     });
 
-    it('supports incomeBand prefilling when exact income is absent', () => {
+    it('does not treat an income band as an exact value for a numeric income ceiling', () => {
       const rules: EligibilityRules = { incomeMax: 250000 };
       const profile = { incomeBand: '1l_2_5l' };
       const questions = generateEligibilityQuestions(rules, profile);
-      expect(questions[0].prefilled).toBe(true);
-      expect(questions[0].currentValue).toBe('1l_2_5l');
+      expect(questions[0].prefilled).toBe(false);
+      expect(questions[0].currentValue).toBeNull();
     });
 
     it('ensures prefilled option is reachable if not originally in scheme options', () => {

@@ -240,9 +240,12 @@ describe('determinism and precedence', () => {
     expect(result.status).toBe('not_eligible');
   });
 
-  it('treats a scheme with no recorded rules as open', () => {
+  it('keeps eligibility uncertain when a scheme has no recorded rules', () => {
     const result = evaluateEligibility(undefined, {});
-    expect(result.status).toBe('eligible');
+    expect(result.status).toBe('partially_eligible');
+    expect(result.missingRequirements).toContain(
+      'Eligibility requirements have not been structured for this scheme yet. Check the official source.'
+    );
   });
 
   it('reports every unmet criterion, not just the first', () => {

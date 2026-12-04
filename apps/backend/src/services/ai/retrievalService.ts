@@ -51,8 +51,8 @@ export function localiseScheme(scheme: Scheme, lang?: string): Scheme {
   const raw = (scheme as any).translations;
   if (!raw) return scheme;
 
-  // `translations` is a Mongoose Map; .lean() gives a plain object, but a
-  // hydrated document gives a real Map. Handle both.
+  // PostgreSQL JSONB returns translations as an object. Keep Map support for
+  // older in-memory fixtures and exported records.
   const t = raw instanceof Map ? raw.get(lang) : raw[lang];
   if (!t || t.verified !== true) return scheme;
 
@@ -92,10 +92,12 @@ function extractFiltersFromQuery(queryStr: string): Partial<SearchParams> {
 
   // States — matched against the same names the records are stored under.
   const STATES = [
-    'Andhra Pradesh', 'Assam', 'Bihar', 'Chhattisgarh', 'Delhi', 'Goa', 'Gujarat',
-    'Haryana', 'Himachal Pradesh', 'Jharkhand', 'Karnataka', 'Kerala',
-    'Madhya Pradesh', 'Maharashtra', 'Odisha', 'Punjab', 'Rajasthan',
-    'Tamil Nadu', 'Telangana', 'Uttar Pradesh', 'Uttarakhand', 'West Bengal'
+    'Andaman and Nicobar Islands', 'Andhra Pradesh', 'Arunachal Pradesh', 'Assam', 'Bihar',
+    'Chandigarh', 'Chhattisgarh', 'Dadra and Nagar Haveli and Daman and Diu', 'Delhi', 'Goa',
+    'Gujarat', 'Haryana', 'Himachal Pradesh', 'Jammu and Kashmir', 'Jharkhand', 'Karnataka',
+    'Kerala', 'Ladakh', 'Lakshadweep', 'Madhya Pradesh', 'Maharashtra', 'Manipur', 'Meghalaya',
+    'Mizoram', 'Nagaland', 'Odisha', 'Puducherry', 'Punjab', 'Rajasthan', 'Sikkim',
+    'Tamil Nadu', 'Telangana', 'Tripura', 'Uttar Pradesh', 'Uttarakhand', 'West Bengal'
   ];
   const matchedState = STATES.find((st) => lower.includes(st.toLowerCase()));
   if (matchedState) hints.state = matchedState;
@@ -112,7 +114,7 @@ export async function searchSchemes(params: SearchParams): Promise<SearchResult>
   const limit = Math.min(50, Math.max(1, params.limit || 10));
   const skip = (page - 1) * limit;
 
-  const mongoQuery: Record<string, any> = {};
+  const schemeFilter: Record<string, any> = {};
 
   // Extract structured filter hints if free text provided
   if (params.query && params.query.trim()) {
@@ -123,24 +125,24 @@ export async function searchSchemes(params: SearchParams): Promise<SearchResult>
   }
 
   // Exact filters
-  if (params.level) mongoQuery.level = params.level;
+  if (params.level) schemeFilter.level = params.level;
   if (params.state) {
-    mongoQuery.$or = [
+    schemeFilter.$or = [
       { state: params.state },
       { level: 'central' },
       { 'eligibilityRules.state': { $in: [params.state, 'All India', 'ANY'] } }
     ];
   }
-  if (params.segment) mongoQuery.targetSegments = params.segment;
-  if (params.benefitType) mongoQuery.benefitType = params.benefitType;
-  if (params.department) mongoQuery.department = new RegExp(params.department, 'i');
-  if (params.status) mongoQuery.status = params.status;
+  if (params.segment) schemeFilter.targetSegments = params.segment;
+  if (params.benefitType) schemeFilter.benefitType = params.benefitType;
+  if (params.department) schemeFilter.department = new RegExp(params.department, 'i');
+  if (params.status) schemeFilter.status = params.status;
 
   if (params.incomeBand) {
     if (params.incomeBand === 'under_2.5l') {
-      mongoQuery['eligibilityRules.incomeMax'] = { $gte: 250000 };
+      schemeFilter['eligibilityRules.incomeMax'] = { $gte: 250000 };
     } else if (params.incomeBand === '2.5l_to_5l') {
-      mongoQuery['eligibilityRules.incomeMax'] = { $gte: 500000 };
+      schemeFilter['eligibilityRules.incomeMax'] = { $gte: 500000 };
     }
   }
 
@@ -151,37 +153,33 @@ export async function searchSchemes(params: SearchParams): Promise<SearchResult>
 
   if (freeText) {
     // ---- Hybrid retrieval -------------------------------------------
-    // Two arms over the same filtered candidate set: the MongoDB text
-    // index for keyword precision, and vector similarity for phrasing the
-    // keywords miss. Their ranks are fused with RRF.
-    const [keywordHits, semanticHits] = await Promise.all([
-      SchemeModel.find(
-        { ...mongoQuery, $text: { $search: freeText } },
-        { score: { $meta: 'textScore' } }
-      )
-        .sort({ score: { $meta: 'textScore' } })
-        .limit(100)
-        .lean(),
+    // Score the small, filtered scheme register locally for keyword matches;
+    // PostgreSQL stores records as JSONB, while semantic matches use vectors.
+    const [candidates, semanticHits] = await Promise.all([
+      SchemeModel.find(schemeFilter).lean(),
       semanticSearch(freeText, 100)
     ]);
-
-    const keywordRanking = keywordHits.map((d: any) => String(d._id));
+    const terms = [...new Set(freeText.toLocaleLowerCase().split(/[^\p{L}\p{N}]+/u).filter((term) => term.length > 1))];
+    const keywordRanking = candidates
+      .map((scheme: any) => {
+        const name = String(scheme.name ?? '').toLocaleLowerCase();
+        const content = [scheme.name, scheme.shortDescription, scheme.fullDescription, scheme.eligibilitySummaryPlain, ...(scheme.targetSegments ?? [])]
+          .join(' ')
+          .toLocaleLowerCase();
+        const score = terms.reduce((sum, term) => sum + (content.includes(term) ? 1 : 0), 0) + (name.includes(freeText.toLocaleLowerCase()) ? 8 : 0);
+        return { id: String(scheme._id), score };
+      })
+      .filter((item: any) => item.score > 0)
+      .sort((a: any, b: any) => b.score - a.score)
+      .slice(0, 100)
+      .map((item: any) => item.id);
     const semanticRanking = semanticHits.map((h) => h.schemeId);
 
     // Keyword is weighted a little higher: when a citizen types a scheme's
     // actual name, an exact match should not be out-voted by a neighbour.
     const fused = reciprocalRankFusion([keywordRanking, semanticRanking], [1.0, 0.8]);
 
-    // The semantic arm searches the whole register, so anything it surfaced
-    // must still be re-checked against the active filters before it counts.
-    const semanticOnlyIds = semanticRanking.filter((id) => !keywordRanking.includes(id));
-    const admissible = semanticOnlyIds.length
-      ? await SchemeModel.find({ ...mongoQuery, _id: { $in: semanticOnlyIds } })
-          .select('_id')
-          .lean()
-      : [];
-    const admissibleIds = new Set(admissible.map((d: any) => String(d._id)));
-    keywordRanking.forEach((id) => admissibleIds.add(id));
+    const admissibleIds = new Set(candidates.map((doc: any) => String(doc._id)));
 
     const orderedIds = [...fused.entries()]
       .filter(([id]) => admissibleIds.has(id))
@@ -191,14 +189,13 @@ export async function searchSchemes(params: SearchParams): Promise<SearchResult>
     total = orderedIds.length;
 
     const pageIds = orderedIds.slice(skip, skip + limit);
-    const docs = await SchemeModel.find({ _id: { $in: pageIds } }).lean();
-    const byId = new Map(docs.map((d: any) => [String(d._id), d]));
+    const byId = new Map(candidates.map((doc: any) => [String(doc._id), doc]));
     items = pageIds.map((id) => byId.get(id)).filter(Boolean);
   } else {
     // ---- Browse: filters only, newest first --------------------------
     [items, total] = await Promise.all([
-      SchemeModel.find(mongoQuery).sort({ createdAt: -1 }).skip(skip).limit(limit).lean(),
-      SchemeModel.countDocuments(mongoQuery)
+      SchemeModel.find(schemeFilter).sort({ createdAt: -1 }).skip(skip).limit(limit).lean(),
+      SchemeModel.countDocuments(schemeFilter)
     ]);
   }
 
@@ -282,3 +279,4 @@ export async function getSchemeBySlugOrId(
   if (!scheme) return null;
   return localiseScheme(scheme as unknown as Scheme, lang);
 }
+

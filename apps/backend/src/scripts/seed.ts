@@ -3,7 +3,6 @@
 // dotenv.config();` placed ahead of other imports doesn't guarantee that.
 import 'dotenv/config';
 
-import mongoose from 'mongoose';
 import bcrypt from 'bcryptjs';
 import { connectDB, disconnectDB } from '../config/db.js';
 import { SchemeModel } from '../models/Scheme.js';
@@ -16,40 +15,66 @@ import { realSchemes } from './schemes.data.js';
 export const seedDatabase = async () => {
   try {
     await connectDB();
-    logger.info('Clearing existing database collections for seed...');
-    await SchemeModel.deleteMany({});
-    await UserModel.deleteMany({});
-    await CitizenProfileModel.deleteMany({});
+    logger.info({ count: realSchemes.length }, 'Upserting government scheme records');
+    const operations = realSchemes.map((scheme) => ({
+      updateOne: {
+        filter: { slug: scheme.slug },
+        update: {
+          $set: {
+            ...scheme,
+            dataReviewStatus: scheme.dataReviewStatus ?? 'needs_review'
+          }
+        },
+        upsert: true
+      }
+    }));
+    const result = await SchemeModel.bulkWrite(operations);
+    logger.info(
+      { inserted: result.upsertedCount, updated: result.modifiedCount },
+      'Scheme catalogue synchronized without deleting existing records'
+    );
 
-    logger.info('Inserting real government schemes...');
-    const createdSchemes = await SchemeModel.insertMany(realSchemes);
-    logger.info(`Inserted ${createdSchemes.length} schemes.`);
+    // Demo credentials belong only in a developer database. Never create a
+    // predictable account as a side effect of production catalogue seeding.
+    if (process.env.NODE_ENV !== 'production') {
+      logger.info('Ensuring the local demo user and profile exist');
+      const passwordHash = await bcrypt.hash('password123', 10);
+      const testUser = await UserModel.findOneAndUpdate(
+        { email: 'citizen@example.com' },
+        {
+          $setOnInsert: {
+            phone: '9876543210',
+            email: 'citizen@example.com',
+            passwordHash,
+            preferredLanguage: 'en',
+            refreshTokenVersion: 0
+          }
+        },
+        { upsert: true, new: true }
+      );
+      if (!testUser) throw new Error('Could not ensure local demo user');
 
-    logger.info('Creating test user & profile...');
-    const passwordHash = await bcrypt.hash('password123', 10);
-    const testUser = await UserModel.create({
-      phone: '9876543210',
-      email: 'citizen@example.com',
-      passwordHash,
-      preferredLanguage: 'en',
-      refreshTokenVersion: 0
-    });
+      await CitizenProfileModel.updateOne(
+        { userId: testUser._id },
+        {
+          $setOnInsert: {
+            userId: testUser._id,
+            state: 'Karnataka',
+            district: 'Bengaluru Urban',
+            age: 20,
+            gender: 'male',
+            occupationCategory: 'student',
+            incomeBand: '<2.5L',
+            educationLevel: 'undergraduate',
+            category: 'General',
+            disabilityStatus: false
+          }
+        },
+        { upsert: true }
+      );
+    }
 
-    const testProfile = await CitizenProfileModel.create({
-      userId: testUser._id,
-      state: 'Karnataka',
-      district: 'Bengaluru Urban',
-      age: 20,
-      gender: 'male',
-      occupationCategory: 'student',
-      incomeBand: '<2.5L',
-      educationLevel: 'undergraduate',
-      category: 'General',
-      disabilityStatus: false
-    });
-
-    logger.info(`Seeded Test User ID: ${testUser._id} with Profile ID: ${testProfile._id}`);
-    logger.info('Database seeding completed successfully!');
+    logger.info('Database seeding completed successfully');
   } catch (error) {
     logger.error({ error }, 'Database seeding failed');
     process.exit(1);

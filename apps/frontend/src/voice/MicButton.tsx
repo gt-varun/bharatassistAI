@@ -11,27 +11,37 @@ interface MicButtonProps {
   size?: 'sm' | 'lg';
   /** Show the words as they are recognised, and any error, beneath. */
   showTranscript?: boolean;
+  /** Explain where speech audio may be processed before recording starts. */
+  showPrivacyNotice?: boolean;
   className?: string;
 }
 
 /**
  * "Say it instead of typing it."
  *
- * Renders nothing at all when no recognition layer exists on the device, so
- * the surrounding form simply looks like an ordinary form. While listening
- * it shows the words arriving, which is what tells someone the app is
- * actually hearing them — a spinner alone reads as a hang.
+ * If a device has no recognition layer, the primary voice surfaces can say
+ * so in the reader's language. While listening it shows the words arriving,
+ * which is what tells someone the app is actually hearing them — a spinner
+ * alone reads as a hang.
  */
 export const MicButton: React.FC<MicButtonProps> = ({
   onResult,
   size = 'sm',
   showTranscript = false,
+  showPrivacyNotice = false,
   className
 }) => {
   const { t } = useTranslation();
-  const { supported, state, partial, error, toggle } = useVoiceInput({ onResult });
+  const { mode, supported, state, partial, error, toggle } = useVoiceInput({ onResult });
 
-  if (!supported) return null;
+  if (mode === null) return null;
+  if (!supported) {
+    return showTranscript ? (
+      <p role="status" aria-live="polite" className="text-center text-[0.75rem] leading-relaxed text-ink-3">
+        {t('voice.unavailable')}
+      </p>
+    ) : null;
+  }
 
   const listening = state === 'listening';
   const processing = state === 'processing';
@@ -89,6 +99,11 @@ export const MicButton: React.FC<MicButtonProps> = ({
           )}
         >
           {error || partial}
+        </p>
+      )}
+      {showPrivacyNotice && (
+        <p role="note" className="max-w-sm text-[0.6875rem] leading-relaxed text-ink-3">
+          {t('voice.audioPrivacy')}
         </p>
       )}
     </div>

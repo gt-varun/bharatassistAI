@@ -16,23 +16,23 @@ import { cn } from '../lib/utils';
 
 type FilterTab = 'all' | SavedSchemeStatus;
 
-const TABS: { id: FilterTab; label: string; icon?: React.ElementType }[] = [
-  { id: 'all', label: 'All' },
-  { id: 'saved', label: 'Saved', icon: Bookmark },
-  { id: 'eligibility_checked', label: 'Eligibility Checked', icon: FileCheck2 },
-  { id: 'application_in_progress', label: 'In Progress', icon: Clock },
-  { id: 'applied', label: 'Applied', icon: CheckCircle2 }
+const TABS: { id: FilterTab; labelKey: string; icon?: React.ElementType }[] = [
+  { id: 'all', labelKey: 'savedPage.statusAll' },
+  { id: 'saved', labelKey: 'savedPage.statusSaved', icon: Bookmark },
+  { id: 'eligibility_checked', labelKey: 'savedPage.statusChecked', icon: FileCheck2 },
+  { id: 'application_in_progress', labelKey: 'savedPage.statusInProgress', icon: Clock },
+  { id: 'applied', labelKey: 'savedPage.statusApplied', icon: CheckCircle2 }
 ];
 
-const STATUS_LABELS: Record<SavedSchemeStatus, string> = {
-  saved: 'Saved',
-  eligibility_checked: 'Eligibility Checked',
-  application_in_progress: 'In Progress',
-  applied: 'Applied'
+const STATUS_LABEL_KEYS: Record<SavedSchemeStatus, string> = {
+  saved: 'savedPage.statusSaved',
+  eligibility_checked: 'savedPage.statusChecked',
+  application_in_progress: 'savedPage.statusInProgress',
+  applied: 'savedPage.statusApplied'
 };
 
 export const SavedSchemesPage: React.FC = () => {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const auth = useOptionalAuth();
   const isAuthenticated = Boolean(auth?.isAuthenticated);
   const { slugs, items, isSaved, getStatus, updateStatus, toggle, clear, isInitializing } = useSavedSchemes();
@@ -65,13 +65,13 @@ export const SavedSchemesPage: React.FC = () => {
   return (
     <PageBody>
       <PageHeader
-        eyebrow={`${slugs.length} ${slugs.length === 1 ? 'scheme' : 'schemes'}`}
+        eyebrow={t('savedPage.countEyebrow', { count: slugs.length })}
         title={t('savedPage.title')}
         description={t('savedPage.desc')}
         actions={
           slugs.length > 0 && (
             <Button variant="ghost" size="sm" onClick={clear}>
-              Remove all
+              {t('savedPage.removeAll')}
             </Button>
           )
         }
@@ -79,17 +79,17 @@ export const SavedSchemesPage: React.FC = () => {
 
       {!isAuthenticated && slugs.length > 0 && (
         <p className="mt-6 rounded-md border border-rule-strong bg-surface px-4 py-3 text-[0.875rem] text-ink-2">
-          This list lives on this device only.{' '}
+          {t('savedPage.deviceOnlyHead')}{' '}
           <Link to="/login" className="font-medium text-sanction underline-offset-4 hover:underline">
-            Sign in
+            {t('common.signIn')}
           </Link>{' '}
-          to keep it when you switch phone or browser.
+          {t('savedPage.deviceOnlyTail')}
         </p>
       )}
 
       {/* Status Filter Tabs */}
       {slugs.length > 0 && (
-        <div className="mt-6 flex flex-wrap items-center gap-2 border-b border-rule pb-3">
+        <div aria-label={t('savedPage.statusTabs')} className="mt-6 flex flex-wrap items-center gap-2 border-b border-rule pb-3">
           {TABS.map((tab) => {
             const count = counts[tab.id];
             const isActive = activeTab === tab.id;
@@ -105,7 +105,7 @@ export const SavedSchemesPage: React.FC = () => {
                     : 'bg-surface text-ink-2 hover:bg-rule-soft hover:text-ink'
                 )}
               >
-                {tab.label}
+                {t(tab.labelKey)}
                 <span
                   className={cn(
                     'rounded-full px-1.5 py-0.2 text-micro',
@@ -121,16 +121,16 @@ export const SavedSchemesPage: React.FC = () => {
       )}
 
       <div className="mt-6">
-        {isLoading && slugs.length > 0 && <LoadingState message="Loading your saved schemes" rows={2} />}
+        {isLoading && slugs.length > 0 && <LoadingState message={t('savedPage.loading')} rows={2} />}
 
         {slugs.length === 0 && !isInitializing && (
           <EmptyState
             icon={Bookmark}
-            title="Nothing saved yet"
-            description="Bookmark a scheme while you gather its documents and it will wait for you here."
+            title={t('savedPage.emptyTitle')}
+            description={t('savedPage.emptyDesc')}
             action={
               <Button asChild>
-                <Link to="/search">Find schemes</Link>
+                <Link to="/search">{t('common.findSchemes')}</Link>
               </Button>
             }
           />
@@ -139,11 +139,11 @@ export const SavedSchemesPage: React.FC = () => {
         {!isLoading && slugs.length > 0 && filteredSchemes.length === 0 && (
           <EmptyState
             icon={ListFilter}
-            title={`No schemes in "${TABS.find((t) => t.id === activeTab)?.label}"`}
-            description="Move a scheme to this status or switch tabs to see other saved schemes."
+            title={t('savedPage.emptyStageTitle')}
+            description={t('savedPage.emptyStageDesc')}
             action={
               <Button variant="outline" onClick={() => setActiveTab('all')}>
-                View all saved schemes
+                {t('savedPage.statusAll')}
               </Button>
             }
           />
@@ -164,7 +164,11 @@ export const SavedSchemesPage: React.FC = () => {
                     <div className="flex items-center gap-2 border-b border-seal-edge bg-seal-tint px-5 py-2 text-[0.8125rem] font-semibold text-seal">
                       <CalendarClock className="h-4 w-4 shrink-0" />
                       <span>
-                        {daysLeft === 0 ? 'Application closes today!' : `Deadline approaching: ${daysLeft} day${daysLeft === 1 ? '' : 's'} left (${formatDate(scheme.deadline)})`}
+                        {daysLeft === 0
+                          ? t('savedPage.closesToday', { date: formatDate(scheme.deadline, i18n.language) })
+                          : daysLeft === 1
+                            ? t('savedPage.closesTomorrow', { date: formatDate(scheme.deadline, i18n.language) })
+                            : t('savedPage.closesInDays', { count: daysLeft, date: formatDate(scheme.deadline, i18n.language) })}
                       </span>
                     </div>
                   )}
@@ -172,7 +176,7 @@ export const SavedSchemesPage: React.FC = () => {
                   {isExpired && (
                     <div className="flex items-center gap-2 border-b border-rule bg-rule-soft px-5 py-2 text-[0.8125rem] font-medium text-ink-3">
                       <CalendarClock className="h-4 w-4 shrink-0" />
-                      <span>Application deadline passed on {formatDate(scheme.deadline)}</span>
+                      <span>{t('savedPage.closedOn', { date: formatDate(scheme.deadline, i18n.language) })}</span>
                     </div>
                   )}
 
@@ -186,29 +190,29 @@ export const SavedSchemesPage: React.FC = () => {
                   {/* Status update bar at the bottom of the card */}
                   <div className="flex flex-wrap items-center justify-between gap-3 border-t border-rule bg-rule-soft/50 px-5 py-2.5">
                     <div className="flex items-center gap-2">
-                      <span className="text-[0.8125rem] font-medium text-ink-2">Status:</span>
+                      <span className="text-[0.8125rem] font-medium text-ink-2">{t('savedPage.stage')}:</span>
                       <Select
                         value={currentStatus}
                         onValueChange={(val) => updateStatus(scheme.slug, val as SavedSchemeStatus)}
                       >
                         <SelectTrigger className="h-8 w-44 bg-surface text-[0.8125rem]">
-                          <SelectValue>{STATUS_LABELS[currentStatus]}</SelectValue>
+                          <SelectValue>{t(STATUS_LABEL_KEYS[currentStatus])}</SelectValue>
                         </SelectTrigger>
                         <SelectContent>
-                          <SelectItem value="saved">Saved</SelectItem>
-                          <SelectItem value="eligibility_checked">Eligibility Checked</SelectItem>
-                          <SelectItem value="application_in_progress">In Progress</SelectItem>
-                          <SelectItem value="applied">Applied</SelectItem>
+                          <SelectItem value="saved">{t('savedPage.statusSaved')}</SelectItem>
+                          <SelectItem value="eligibility_checked">{t('savedPage.statusChecked')}</SelectItem>
+                          <SelectItem value="application_in_progress">{t('savedPage.statusInProgress')}</SelectItem>
+                          <SelectItem value="applied">{t('savedPage.statusApplied')}</SelectItem>
                         </SelectContent>
                       </Select>
                     </div>
 
                     <div className="flex items-center gap-2">
                       <Button variant="ghost" size="sm" asChild>
-                        <Link to={`/schemes/${scheme.slug}`}>View Details</Link>
+                        <Link to={`/schemes/${scheme.slug}`}>{t('common.viewDetails')}</Link>
                       </Button>
                       <Button variant="outline" size="sm" asChild>
-                        <Link to={`/checklist?scheme=${scheme.slug}`}>Checklist</Link>
+                        <Link to={`/checklist?scheme=${scheme.slug}`}>{t('nav.checklist')}</Link>
                       </Button>
                     </div>
                   </div>

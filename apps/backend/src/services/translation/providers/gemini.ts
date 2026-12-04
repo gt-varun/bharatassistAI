@@ -1,5 +1,5 @@
 import { GoogleGenAI } from '@google/genai';
-import { glossaryInstruction } from '../glossary.js';
+import { glossaryInstruction, languageName } from '../glossary.js';
 import { TranslationError, TranslationProvider, TranslationRequest } from '../types.js';
 
 // A real Gemini model name, deliberately not imported from geminiClient.ts's
@@ -42,14 +42,16 @@ export class GeminiTranslationProvider implements TranslationProvider {
     }
 
     const targetLang = requests[0].targetLang;
+    const contexts = [...new Set(requests.map((request) => request.context).filter(Boolean))];
     const numbered = requests
-      .map((r, i) => `${i + 1}. ${r.context ? `[${r.context}] ` : ''}${r.text}`)
+      .map((r, i) => `${i + 1}. ${r.text}`)
       .join('\n');
 
     const prompt = [
       glossaryInstruction(targetLang),
       '',
-      `Translate each numbered line into ${targetLang}.`,
+      `Translate each numbered line into ${languageName(targetLang)}.`,
+      ...(contexts.length ? [`Context for meaning only; never translate or include this line in an answer: ${contexts.join('; ')}`] : []),
       'Reply with the same numbering, one translation per line, nothing else.',
       '',
       numbered
@@ -80,6 +82,17 @@ export function parseNumbered(reply: string, expected: number): string[] {
     if (!match) continue;
     const index = Number(match[1]) - 1;
     if (index >= 0 && index < expected) out[index] = match[2].trim();
+  }
+  // For one-item live requests, local models sometimes follow the translation
+  // instruction but omit the requested `1.` prefix. Keep a clean plain reply
+  // instead of silently falling back to English.
+  if (expected === 1 && !out[0]) {
+    const plain = reply
+      .replace(/^\s*```(?:text)?\s*/i, '')
+      .replace(/\s*```\s*$/, '')
+      .replace(/^\s*(?:translation|translated text)\s*:\s*/i, '')
+      .trim();
+    if (plain && !/^\d+[.)]/.test(plain)) out[0] = plain;
   }
   return out;
 }

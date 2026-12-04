@@ -2,8 +2,8 @@
 
 English is the single source of truth. Every user-visible string is a key in
 `apps/frontend/src/i18n/locales/en.json`; every other locale file is generated
-from it and then reviewed. Nothing in the interface is hardcoded English any
-more, and a test fails the build if a key is added without translations.
+from it and then reviewed. New interface copy should use translation keys;
+literal UI copy still needs to be moved into the catalog as screens are updated.
 
 ---
 
@@ -28,8 +28,23 @@ see where each language stands.
 ## 2. Choosing a provider
 
 Set `TRANSLATION_PROVIDER` in `apps/backend/.env`. With none set, the service
-tries Bhashini, then Gemini, then a local IndicTrans2 server, and uses the
-first that is configured.
+tries Ollama, Bhashini, Groq, Gemini, then a local IndicTrans2 server, and uses
+the first that is configured.
+
+### Ollama — local or self-hosted
+
+Run Ollama on the backend host, pull a multilingual model, then point the
+backend at its OpenAI-compatible endpoint:
+
+```env
+TRANSLATION_PROVIDER=ollama
+OLLAMA_BASE_URL=http://localhost:11434/v1
+OLLAMA_MODEL=llama3.1:8b
+```
+
+The browser never calls Ollama directly. Machine translations remain
+unverified until reviewed; use the batch scripts to prepare locale files
+rather than translating the interface on every page load.
 
 ### Bhashini — recommended
 
@@ -109,11 +124,13 @@ screen (§2.4).
 
 | Language | Status |
 |---|---|
-| English, Hindi, Kannada, Tamil, Telugu, Malayalam, Marathi, Gujarati, Bengali, Punjabi, Urdu | Complete (584/584 keys), offered in the selector |
+| English, Hindi, Kannada, Tamil, Telugu, Malayalam, Marathi, Gujarati, Bengali, Punjabi, Urdu | Full key coverage (618/618 keys); selectable |
 
 `PENDING_TRANSLATION` in `apps/frontend/src/i18n/config.test.ts` is now empty
-— all 11 languages have reached full parity and passed review, so all are
-under the parity guard and selectable.
+— every locale has the same keys. Key coverage does not mean the wording has
+been reviewed: new voice onboarding, public discovery, and review-status copy
+is marked `verified: false` in `_provenance.json` until native speakers check
+it.
 
 ---
 

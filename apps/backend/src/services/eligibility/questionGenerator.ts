@@ -79,6 +79,56 @@ function formatFieldLabel(field: string): string {
   return camelSpaced.charAt(0).toUpperCase() + camelSpaced.slice(1);
 }
 
+const ADDITIONAL_QUESTION_TEXT: Record<string, string> = {
+  landRecordsAsOf2019: 'Was your name in your State or Union Territory land records on 1 August 2019?',
+  cultivableLandAcresAsOf2019:
+    'How many acres of cultivable land did the official land records show in your name on 1 August 2019?',
+  hasAadhaar: 'Do you have an Aadhaar card? Answer yes or no; do not say the number.',
+  coveredByOtherPensionScheme:
+    'Are you enrolled in NPS, EPFO, ESIC, Pradhan Mantri Shram Yogi Maandhan, or Pradhan Mantri Laghu Vyapari Maandhan?',
+  institutionalLandholder: 'Is the cultivable land held by an institution rather than by you as an individual farmer?',
+  publicOfficeHolder:
+    'Are you a current or former constitutional office holder, minister, MP, MLA, MLC, municipal mayor, or district panchayat chairperson?',
+  excludedGovernmentEmployee:
+    'Are you a serving or retired employee of a government department, public-sector enterprise, autonomous government institution, or local body? MTS, Class IV, and Group D employees are exempt from this exclusion.',
+  paidIncomeTaxLastAssessmentYear: 'Did you pay income tax in the last assessment year?',
+  registeredPractisingProfessional:
+    'Do you practise as a registered doctor, engineer, lawyer, chartered accountant, or architect?',
+  isIndianCitizen: 'Are you a citizen of India?',
+  isBplHousehold:
+    'Is your household officially classified as Below Poverty Line (BPL) under Government of India criteria?',
+  isFirstYearPgStudent: 'Are you admitted to the first year of your postgraduate degree programme?',
+  isFullTimePgStudent: 'Are you studying this postgraduate programme in regular, full-time mode?',
+  isRecognizedPgDegree: 'Is your postgraduate degree programme recognized under UGC degree specifications?',
+  isAgricultureBachelorStudent: 'Are you studying a bachelor’s degree in agriculture or an allied science?',
+  admittedThroughIcarUgCounselling: 'Were you admitted through CUET (ICAR-UG) and ICAR online counselling?',
+  admittedOnIcarQuotaSeat: 'Were you admitted to an ICAR quota seat?',
+  studiesOutsideDomicileState: 'Is your Agricultural University in a different State from your State of domicile?',
+  isAgricultureMastersStudent: 'Are you studying a master’s degree in agriculture or an allied science?',
+  admittedThroughIcarPgCounselling: 'Were you admitted through ICAR AIEEA (PG) and ICAR online counselling?',
+  awardedIcarPgScholarship: 'Have you been awarded an ICAR PG Scholarship for this master’s programme?',
+  isRecognizedUniversityStudent: 'Are you a bonafide student at a recognized university or institution?',
+  meetsCagInternshipAcademicCriteria:
+    'Do you meet one of the CAG internship study and marks routes explained in the eligibility details?',
+  isIndianNational: 'Are you an Indian national?',
+  isOnlyGirlChild: 'Are you the only child of your parents, with no brother or sister?',
+  passedClassXFromCbse: 'Did you pass Class X through CBSE?',
+  studyingInCbseClassXIorXII: 'Are you studying in Class XI or XII at a CBSE-affiliated school?',
+  meetsSgcFreshOrRenewalMarksRule:
+    'Do you meet the marks and renewal conditions for a fresh or renewal application described in the eligibility details?',
+  classXTuitionFeeMonthly: 'What was the monthly tuition fee for your Class X year?',
+  currentTuitionFeeMonthly: 'What is your current monthly tuition fee in Class XI or XII?',
+  ownsPuccaHouseAnywhereIndia: 'Do you or any member of your household own a pucca (permanent) house anywhere in India?',
+  receivedHousingBenefitWithin20Years: 'Has your household received a house under a government housing scheme in the last 20 years?',
+  livesInCoveredUrbanArea: 'Do you live in an urban area covered by PMAY-U 2.0?',
+  hasNatsEligibleQualification: 'Have you completed a degree, diploma, or vocational qualification accepted by NATS?',
+  completedNatsQualificationWithinFiveYears: 'Did you complete that qualification within the last five years?',
+  isRuralHousehold: 'Is your household in a rural area?',
+  isHouselessOrLivesInEligibleKutchaHouse: 'Is your household houseless or living in an eligible kutcha house?',
+  listedInEligibleAwaasOrSECCRecords: 'Is your household on the eligible SECC or Awaas+ list?',
+  verifiedByGramSabhaOrAppealProcess: 'Has the Gram Sabha or the official appeal process confirmed your household for the list?'
+};
+
 /**
  * Generates a deterministic sequence of scheme-specific questions derived strictly
  * from the scheme's `EligibilityRules`.
@@ -137,7 +187,11 @@ export function generateEligibilityQuestions(
 
   // 3. Income Question
   if (rules.incomeMax !== undefined && rules.incomeMax !== null) {
-    const rawIncome = profile?.income ?? profile?.incomeBand ?? null;
+    // An income band cannot answer a numeric eligibility threshold. Keep the
+    // question open until the citizen gives an annual rupee amount.
+    const rawIncome = typeof profile?.income === 'number' && Number.isFinite(profile.income)
+      ? profile.income
+      : null;
     questions.push({
       id: 'q_income',
       field: 'income',
@@ -209,7 +263,9 @@ export function generateEligibilityQuestions(
       const label = formatFieldLabel(condition.field);
 
       let options: string[] | undefined;
-      if (Array.isArray(condition.value)) {
+      if (typeof condition.value === 'boolean') {
+        options = ['true', 'false'];
+      } else if (Array.isArray(condition.value)) {
         options = condition.value.map(String);
       } else if (typeof condition.value === 'string' && (type === 'select' || type === 'multiselect')) {
         options = [condition.value];
@@ -219,7 +275,7 @@ export function generateEligibilityQuestions(
         id: `q_add_${condition.field}`,
         field: condition.field,
         questionKey: `eligibility.questions.${condition.field}`,
-        question: `Please specify your ${label}`,
+        question: ADDITIONAL_QUESTION_TEXT[condition.field] ?? `Please specify your ${label}`,
         type,
         ...(options ? { options } : {}),
         required: true,

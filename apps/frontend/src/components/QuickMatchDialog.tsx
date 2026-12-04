@@ -13,8 +13,8 @@ import {
 import { Button } from './ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from './ui/select';
 import { INCOME_BANDS, SEGMENTS, STATES } from '../lib/taxonomy';
-import { useAuth } from '../auth/AuthContext';
 import { cn } from '../lib/utils';
+import { useLiveTranslation } from '../translation';
 
 interface QuickMatchDialogProps {
   open: boolean;
@@ -22,12 +22,12 @@ interface QuickMatchDialogProps {
 }
 
 const QUESTIONS = [
-  { id: 'state', title: 'Where do you live?', hint: 'State decides which schemes you can claim.' },
-  { id: 'segment', title: 'Which describes you best?', hint: 'Pick the one closest to your situation.' },
+  { id: 'state', titleKey: 'quickMatch.stateQuestion', hintKey: 'quickMatch.stateHint' },
+  { id: 'segment', titleKey: 'quickMatch.segmentQuestion', hintKey: 'quickMatch.segmentHint' },
   {
     id: 'income',
-    title: 'Roughly what does your household earn in a year?',
-    hint: 'Most schemes have an income ceiling. You can skip this.'
+    titleKey: 'quickMatch.incomeQuestion',
+    hintKey: 'quickMatch.incomeHint'
   }
 ] as const;
 
@@ -39,7 +39,10 @@ const QUESTIONS = [
 export const QuickMatchDialog: React.FC<QuickMatchDialogProps> = ({ open, onOpenChange }) => {
   const { t } = useTranslation();
   const navigate = useNavigate();
-  const { isAuthenticated } = useAuth();
+  const { texts: localizedStates } = useLiveTranslation(STATES, {
+    context: 'Indian state and union territory names',
+    enabled: open
+  });
   const [step, setStep] = useState(0);
   const [state, setState] = useState('');
   const [segment, setSegment] = useState('');
@@ -60,11 +63,9 @@ export const QuickMatchDialog: React.FC<QuickMatchDialogProps> = ({ open, onOpen
     onOpenChange(false);
     reset();
 
-    // The answers become search filters. A guest goes through the door
-    // first, carrying those filters, so signing in lands on their results.
+    // The answers become search filters; no account or personal data needed.
     const target = `/search?${params.toString()}`;
-    if (isAuthenticated) navigate(target);
-    else navigate('/login', { state: { from: target } });
+    navigate(target);
   };
 
   const canAdvance = step === 0 ? Boolean(state) : step === 1 ? Boolean(segment) : true;
@@ -83,10 +84,10 @@ export const QuickMatchDialog: React.FC<QuickMatchDialogProps> = ({ open, onOpen
       <DialogContent className="sm:max-w-xl">
         <DialogHeader>
           <p className="register">
-            Question {step + 1} of {QUESTIONS.length}
+            {t('quickMatch.stepCount', { current: step + 1, total: QUESTIONS.length })}
           </p>
-          <DialogTitle>{QUESTIONS[step].title}</DialogTitle>
-          <DialogDescription>{QUESTIONS[step].hint}</DialogDescription>
+          <DialogTitle>{t(QUESTIONS[step].titleKey)}</DialogTitle>
+          <DialogDescription>{t(QUESTIONS[step].hintKey)}</DialogDescription>
         </DialogHeader>
 
         {/* Progress: three marks, filled as you go. */}
@@ -109,9 +110,9 @@ export const QuickMatchDialog: React.FC<QuickMatchDialogProps> = ({ open, onOpen
                 <SelectValue placeholder={t('profile.chooseState')} />
               </SelectTrigger>
               <SelectContent>
-                {STATES.map((s) => (
+                {STATES.map((s, index) => (
                   <SelectItem key={s} value={s}>
-                    {s}
+                    {localizedStates[index] || s}
                   </SelectItem>
                 ))}
               </SelectContent>
@@ -191,7 +192,7 @@ export const QuickMatchDialog: React.FC<QuickMatchDialogProps> = ({ open, onOpen
               onClick={() => (step === QUESTIONS.length - 1 ? finish() : setStep(step + 1))}
               disabled={!canAdvance}
             >
-              {step === QUESTIONS.length - 1 ? 'Show my schemes' : 'Next'}
+              {step === QUESTIONS.length - 1 ? t('quickMatch.showSchemes') : t('common.next')}
               <ArrowRight className="h-4 w-4" />
             </Button>
           </div>

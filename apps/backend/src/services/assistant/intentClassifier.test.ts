@@ -20,6 +20,12 @@ describe('classifyIntent', () => {
   it('classifies a documents/process question as application_help', () => {
     expect(classifyIntent('What documents do I need to apply?')).toBe('application_help');
     expect(classifyIntent('How do I apply for this scholarship?')).toBe('application_help');
+    expect(classifyIntent('How do I register for it?')).toBe('application_help');
+  });
+
+  it('recognizes questions about BharatAssist features in English and Hindi', () => {
+    expect(classifyIntent('How all can you help me?')).toBe('features');
+    expect(classifyIntent('आप मेरी किस तरह मदद कर सकते हैं?')).toBe('features');
   });
 
   it('checks compare before application_help when both could match', () => {
@@ -36,13 +42,19 @@ describe('classifyIntent', () => {
 
   it('recognises Hindi-language intent keywords', () => {
     expect(classifyIntent('कौन-सी योजना मेरे लिए उपयुक्त है?')).toBe('recommend');
+    expect(classifyIntent('मैं मध्य प्रदेश की छात्रा हूँ। मुझे छात्रवृत्ति योजनाएँ बताइए।')).toBe('recommend');
     expect(classifyIntent('आवेदन के लिए कौन से दस्तावेज़ चाहिए?')).toBe('application_help');
+  });
+
+  it('recognises scheme requests in the supported Indian scripts', () => {
+    expect(classifyIntent('ನನಗೆ ಯಾವ ಯೋಜನೆಗಳು ಸಿಗಬಹುದು?')).toBe('recommend');
+    expect(classifyIntent('मला शिष्यवृत्ती योजना सांगा')).toBe('recommend');
   });
 });
 
 describe('intentFraming', () => {
   it('returns a distinct, non-empty framing string per intent', () => {
-    const intents = ['recommend', 'explain', 'compare', 'application_help', 'faq', 'general'] as const;
+    const intents = ['recommend', 'explain', 'compare', 'application_help', 'features', 'faq', 'general'] as const;
     const framings = intents.map(intentFraming);
     framings.forEach((f) => expect(f.length).toBeGreaterThan(0));
     expect(new Set(framings).size).toBe(framings.length);

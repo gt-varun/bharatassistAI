@@ -12,10 +12,10 @@ import { INCOME_BANDS, SEGMENTS, STATES } from '../lib/taxonomy';
  * What is asked is decided by what the recommendation engine actually uses
  * (apps/backend/src/services/recommendations/scoringService.ts): `state`,
  * `category`, `gender` and `age` are hard filters, `occupationCategory` and
- * `incomeBand` are the two largest scoring signals. Nothing is asked that
- * would not change what the citizen is shown — with the single exception of
- * their name, which is asked so the app can address a person rather than an
- * account.
+ * `incomeBand` are the two largest scoring signals. Parent tax status is an
+ * optional answer used by a small number of scheme-specific checks, including
+ * Banishree. Nothing is required except state and the citizen's name is asked
+ * so the app can address a person rather than an account.
  *
  * Everything except `state` is skippable. A sparse profile still produces
  * recommendations; an abandoned form produces none.
@@ -127,6 +127,17 @@ export const ONBOARDING_STEPS: OnboardingStep[] = [
     noteKey: 'onboarding.categoryWhy',
     choices: CATEGORY_CHOICES,
     columns: 1
+  },
+  {
+    id: 'parentIncomeTaxPayer',
+    kind: 'choice',
+    field: 'parentIncomeTaxPayer',
+    questionKey: 'profile.parentIncomeTaxPayer',
+    choices: [
+      { value: 'true', labelKey: 'profile.yes' },
+      { value: 'false', labelKey: 'profile.no' }
+    ],
+    columns: 1
   }
 ];
 
@@ -173,11 +184,16 @@ export function matchSpokenChoice(
 
   // Then the longest containment, so "scheduled tribe" is not beaten by
   // "scheduled caste" merely because it was checked first.
+  const heardWords = new Set(heard.split(' '));
   let best: { value: string; length: number } | null = null;
   for (const candidate of candidates) {
     for (const form of candidate.forms) {
-      if (form.length < 3) continue;
-      if (heard.includes(form) || form.includes(heard)) {
+      // Short answers such as Hindi "हाँ" can fold to two characters. Match
+      // those only as whole words; longer answers can match within a sentence.
+      const matches = form.length < 3
+        ? heardWords.has(form)
+        : heard.length >= 3 && (heard.includes(form) || form.includes(heard));
+      if (matches) {
         if (!best || form.length > best.length) best = { value: candidate.value, length: form.length };
       }
     }
@@ -185,19 +201,59 @@ export function matchSpokenChoice(
   return best?.value ?? null;
 }
 
-/** First run of digits in a spoken answer — "I am 35 years" → 35. */
-export function parseSpokenNumber(spoken: string): number | null {
-  const digits = spoken.match(/\d+/);
-  if (!digits) return null;
-  const value = Number(digits[0]);
-  return Number.isFinite(value) ? value : null;
+const DIGIT_ZEROES = [0x0030, 0x0660, 0x06f0, 0x0966, 0x09e6, 0x0a66, 0x0ae6, 0x0b66, 0x0be6, 0x0c66, 0x0ce6, 0x0d66];
+
+const SPOKEN_NUMBER_WORDS: Record<string, Record<string, number>> = {
+  en: Object.fromEntries([
+    ...['zero','one','two','three','four','five','six','seven','eight','nine','ten','eleven','twelve','thirteen','fourteen','fifteen','sixteen','seventeen','eighteen','nineteen'].map((word, value) => [word, value]),
+    ...['twenty','thirty','forty','fifty','sixty','seventy','eighty','ninety'].map((word, index) => [word, (index + 2) * 10]),
+  ]),
+  hi: {
+    शून्य: 0, एक: 1, दो: 2, तीन: 3, चार: 4, पाँच: 5, पांच: 5, छह: 6, छः: 6, सात: 7, आठ: 8, नौ: 9,
+    दस: 10, ग्यारह: 11, बारह: 12, तेरह: 13, चौदह: 14, पंद्रह: 15, पन्द्रह: 15, सोलह: 16, सत्रह: 17,
+    अठारह: 18, उन्नीस: 19, बीस: 20, तीस: 30, चालीस: 40, पचास: 50, साठ: 60, सत्तर: 70, अस्सी: 80, नब्बे: 90,
+  },
+};
+
+function toAsciiDigits(text: string): string {
+  return Array.from(text, (character) => {
+    const code = character.codePointAt(0)!;
+    const zero = DIGIT_ZEROES.find((candidate) => code >= candidate && code <= candidate + 9);
+    return zero === undefined ? character : String(code - zero);
+  }).join('');
+}
+
+/** First number in a spoken answer; recognizes common script digits and English/Hindi number words. */
+export function parseSpokenNumber(spoken: string, language = 'en'): number | null {
+  const digits = toAsciiDigits(spoken).match(/\d+/);
+  if (digits) {
+    const value = Number(digits[0]);
+    return Number.isFinite(value) ? value : null;
+  }
+
+  const locale = language.toLowerCase().split(/[-_]/)[0];
+  const words = SPOKEN_NUMBER_WORDS[locale];
+  if (!words) return null;
+  const tokens = spoken.toLocaleLowerCase(locale).match(/[\p{L}\p{M}]+/gu) ?? [];
+  // English compound values such as "thirty five".
+  if (locale === 'en') {
+    for (let i = 0; i + 1 < tokens.length; i += 1) {
+      const tens = words[tokens[i]];
+      const ones = words[tokens[i + 1]];
+      if (tens >= 20 && tens % 10 === 0 && ones > 0 && ones < 10) return tens + ones;
+    }
+  }
+  for (const token of tokens) {
+    if (Object.prototype.hasOwnProperty.call(words, token)) return words[token];
+  }
+  return null;
 }
 
 /**
  * Smart age extractor: parses direct age (e.g. "32") or derives from birth year (e.g. "1990" → 36 in 2026).
  */
-export function parseSpokenAgeOrBirthYear(spoken: string): { age: number; derivedFromYear?: number } | null {
-  const num = parseSpokenNumber(spoken);
+export function parseSpokenAgeOrBirthYear(spoken: string, language = 'en'): { age: number; derivedFromYear?: number } | null {
+  const num = parseSpokenNumber(spoken, language);
   if (num === null) return null;
 
   // 4-digit number between 1920 and current year is likely a birth year

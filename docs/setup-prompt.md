@@ -58,25 +58,22 @@ import these directly. Export everything from a single package index.
 ## 3. Environment & secrets
 Create .env.example at the root and inside apps/backend and apps/frontend
 listing (placeholder values only, never real secrets):
-MONGODB_URI, JWT_SECRET, JWT_REFRESH_SECRET, CLOUDINARY_URL, GEMINI_API_KEY,
+DATABASE_URL, JWT_SECRET, JWT_REFRESH_SECRET, CLOUDINARY_URL, GEMINI_API_KEY,
 FRONTEND_URL, PORT. Add a README section explaining that real values go into
 Vercel/Render environment variable dashboards, never committed.
 
-## 4. MongoDB Atlas connection + collections
-Set up the MongoDB connection module in apps/backend using the real
-MONGODB_URI from env. Create Mongoose (or native driver) schemas for every
-collection in docs/scheme-database.md — schemes, users, citizenProfiles,
-eligibilityResults, documentChecklists, savedSchemes, conversations,
-knowledgeUpdateLog — with the exact fields, types, and indexes specified
-there (§2 through §9), including the compound and unique indexes listed
-under each collection. Set up the Atlas Vector Search index configuration
-needed for the schemes embeddings companion collection described in
-docs/scheme-database.md §2 (indexes section).
+## 4. PostgreSQL connection + tables
+Use the `pg` driver and `DATABASE_URL` for PostgreSQL. Create the domain
+tables and unique indexes documented in `docs/scheme-database.md`; nested
+scheme, profile, and conversation data is stored in JSONB. Local development
+uses a native PostgreSQL service and does not require Docker. Store embeddings
+in `schemeEmbeddings` and rank them in-process for the current bounded
+catalogue.
 
 ## 5. Base backend scaffolding
 In apps/backend, build (libraries per docs/tech-stack.md §2 — use these exact
 packages, not substitutes):
-- Mongoose as the ODM, schemas matching docs/scheme-database.md field-for-field
+- PostgreSQL access through `pg`, with tables and JSONB payloads matching `docs/scheme-database.md`
 - Centralized error-handling middleware
 - Request validation middleware using Zod (not Joi), at the route boundary
 - JWT auth middleware using jsonwebtoken + bcrypt for password hashing:
@@ -162,7 +159,7 @@ Prove the whole stack is wired correctly end-to-end before considering this
 done, per docs/repo-setup.md §1.8:
 - A test user can log in via OTP flow and receive a valid JWT
 - That authenticated request can hit a protected route
-- One seeded real scheme can be fetched: MongoDB → backend API → frontend
+- One seeded scheme can be fetched: PostgreSQL → backend API → frontend
   Scheme Details page render
 - The language selector renders correctly in at least English and Hindi
 - The health-check endpoint confirms DB + Gemini API key are both reachable
