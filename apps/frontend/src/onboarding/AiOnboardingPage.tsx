@@ -82,6 +82,8 @@ export const AiOnboardingPage: React.FC = () => {
   const [stateOnlyOnboarding, setStateOnlyOnboarding] = useState(false);
   const [autoSpeakEnabled, setAutoSpeakEnabled] = useState(true);
   const [interactionMode, setInteractionMode] = useState<'voice' | 'typing' | null>(startingMode);
+  const [voiceListeningReady, setVoiceListeningReady] = useState(false);
+  const voicePromptTokenRef = useRef(0);
 
   const { say, speaking: isSpeaking, stop } = useSpeak();
   const { texts: localizedStates } = useLiveTranslation(STATES, {
@@ -92,6 +94,16 @@ export const AiOnboardingPage: React.FC = () => {
   const inputRef = useRef<HTMLInputElement>(null);
 
   const languages = getAvailableLanguages();
+
+  const speakThenListen = useCallback((text: string) => {
+    if (interactionMode !== 'voice') return;
+    const token = ++voicePromptTokenRef.current;
+    setVoiceListeningReady(false);
+    void say(text).then(
+      () => { if (voicePromptTokenRef.current === token) setVoiceListeningReady(true); },
+      () => { if (voicePromptTokenRef.current === token) setVoiceListeningReady(true); }
+    );
+  }, [interactionMode, say]);
 
   /** Choice labels in current language */
   const labelFor = useCallback(
@@ -119,10 +131,14 @@ export const AiOnboardingPage: React.FC = () => {
 
   // Read question aloud when step changes if autoSpeak is enabled
   useEffect(() => {
-    if (autoSpeakEnabled && questionText && !showSummary && !pendingConfirmation) {
-      say(questionText);
+    if (showSummary || pendingConfirmation || !questionText) return;
+    if (autoSpeakEnabled) {
+      if (interactionMode === 'voice') speakThenListen(questionText);
+      else say(questionText);
+    } else if (interactionMode === 'voice') {
+      setVoiceListeningReady(true);
     }
-  }, [index, questionText, autoSpeakEnabled, showSummary, pendingConfirmation, say]);
+  }, [index, questionText, autoSpeakEnabled, interactionMode, showSummary, pendingConfirmation, say, speakThenListen]);
 
   // Clean up simplified explanation when step changes
   useEffect(() => {
@@ -159,8 +175,14 @@ export const AiOnboardingPage: React.FC = () => {
 
   // Read the captured profile back and invite a spoken save or correction.
   useEffect(() => {
-    if (autoSpeakEnabled && showSummary) say(summarySpeech);
-  }, [autoSpeakEnabled, showSummary, summarySpeech, say]);
+    if (!showSummary) return;
+    if (autoSpeakEnabled) {
+      if (interactionMode === 'voice') speakThenListen(summarySpeech);
+      else say(summarySpeech);
+    } else if (interactionMode === 'voice') {
+      setVoiceListeningReady(true);
+    }
+  }, [autoSpeakEnabled, interactionMode, showSummary, summarySpeech, say, speakThenListen]);
 
   /** Prompts confirmation for an extracted or chosen value */
   const promptConfirmation = (val: string | number) => {
@@ -192,13 +214,15 @@ export const AiOnboardingPage: React.FC = () => {
         field: fieldLabel,
         value: displayVal
       });
-      say(confirmPrompt);
+      if (interactionMode === 'voice') speakThenListen(confirmPrompt);
+      else say(confirmPrompt);
     }
   };
 
   /** Confirms the pending value and moves to the next question */
   const confirmPendingValue = () => {
     if (!pendingConfirmation || !step) return;
+    if (interactionMode === 'voice') setVoiceListeningReady(false);
     const confirmedStepId = pendingConfirmation.stepId;
     setAnswer(pendingConfirmation.stepId, pendingConfirmation.rawValue);
     setPendingConfirmation(null);
@@ -212,11 +236,13 @@ export const AiOnboardingPage: React.FC = () => {
 
     if (stateOnlyOnboarding && confirmedStepId === 'state') {
       setStateOnlyOnboarding(false);
+      if (interactionMode === 'voice') setVoiceListeningReady(false);
       setShowSummary(true);
       return;
     }
 
     if (isLast) {
+      if (interactionMode === 'voice') setVoiceListeningReady(false);
       setShowSummary(true);
     } else {
       next();
@@ -225,6 +251,7 @@ export const AiOnboardingPage: React.FC = () => {
 
   /** Rejects the pending value and allows re-answering */
   const rejectPendingValue = () => {
+    if (interactionMode === 'voice') setVoiceListeningReady(false);
     setPendingConfirmation(null);
     inputRef.current?.focus();
   };
@@ -323,7 +350,8 @@ export const AiOnboardingPage: React.FC = () => {
     } else if (affirmative) {
       confirmPendingValue();
     } else {
-      say(t('onboarding.confirmQuestion'));
+      if (interactionMode === 'voice') speakThenListen(t('onboarding.confirmQuestion'));
+      else say(t('onboarding.confirmQuestion'));
     }
   };
 
@@ -374,6 +402,7 @@ export const AiOnboardingPage: React.FC = () => {
         const stateStep = steps.findIndex((item) => item.id === 'state');
         if (stateStep >= 0) goToStep(stateStep);
       } else {
+        if (interactionMode === 'voice') setVoiceListeningReady(false);
         setShowSummary(true);
       }
     } catch {
@@ -414,6 +443,7 @@ export const AiOnboardingPage: React.FC = () => {
 
   /** Final save and transition */
   const handleFinalSave = async () => {
+    if (interactionMode === 'voice') setVoiceListeningReady(false);
     try {
       await save.mutateAsync();
       navigate(destination, { replace: true });
@@ -424,6 +454,7 @@ export const AiOnboardingPage: React.FC = () => {
 
   /** Save or revise the review using a short spoken answer or another story. */
   const handleSummaryVoice = (spoken: string) => {
+    if (interactionMode === 'voice') setVoiceListeningReady(false);
     const answer = spoken.toLocaleLowerCase(i18n.language).normalize('NFKC');
     const affirmative = /\b(yes|yeah|yep|correct|save|confirm|okay|ok)\b|हाँ|हां|ठीक|सही|बचाएं|पुष्टि|ಹೌದು|ಸರಿ|ಉಳಿಸಿ|ஆம்|சரி|சேமி|అవును|సరే|దాచు|അതെ|ശരി|സംരക്ഷി|होय|बरोबर|जतन|હા|સાચું|સાચવો|হ্যাঁ|ঠিক|সংরক্ষণ|ਹਾਂ|ਠੀਕ|ਸੁਰੱਖਿਅਤ|ہاں|ٹھیک|محفوظ/iu.test(answer);
     if (affirmative) {
@@ -436,12 +467,14 @@ export const AiOnboardingPage: React.FC = () => {
       void extractStory(spoken);
       return;
     }
-    say(t('onboarding.voiceSummaryRetry'));
+    if (interactionMode === 'voice') speakThenListen(t('onboarding.voiceSummaryRetry'));
+    else say(t('onboarding.voiceSummaryRetry'));
   };
 
   /** Let a citizen skip optional questions while preserving required location. */
   const handleSkipAll = () => {
     if (profileDraft.currentState) {
+      if (interactionMode === 'voice') setVoiceListeningReady(false);
       setShowSummary(true);
       return;
     }
@@ -628,6 +661,9 @@ export const AiOnboardingPage: React.FC = () => {
                           size="lg"
                           showTranscript
                           showPrivacyNotice
+                          continuousConversation={interactionMode === 'voice'}
+                          autoStart={interactionMode === 'voice' && voiceListeningReady}
+                          idleTimeoutMs={15_000}
                           onResult={handleConfirmationVoice}
                         />
                       </div>
@@ -827,6 +863,9 @@ export const AiOnboardingPage: React.FC = () => {
                         <MicButton
                           showTranscript
                           showPrivacyNotice
+                          continuousConversation={interactionMode === 'voice'}
+                          autoStart={interactionMode === 'voice' && voiceListeningReady}
+                          idleTimeoutMs={15_000}
                           recognitionLanguage={step.id === 'language' ? 'auto' : undefined}
                           onResult={handleVoiceInput}
                         />
@@ -914,7 +953,15 @@ export const AiOnboardingPage: React.FC = () => {
                 {interactionMode !== 'typing' && (
                   <div className="flex flex-col items-center gap-2 rounded-xl border border-sanction-edge bg-sanction-tint/40 p-4">
                     <p className="text-center text-sm text-ink-2">{t('onboarding.voiceSummaryPrompt')}</p>
-                    <MicButton size="lg" showTranscript showPrivacyNotice onResult={handleSummaryVoice} />
+                    <MicButton
+                      size="lg"
+                      showTranscript
+                      showPrivacyNotice
+                      continuousConversation={interactionMode === 'voice'}
+                      autoStart={interactionMode === 'voice' && voiceListeningReady}
+                      idleTimeoutMs={15_000}
+                      onResult={handleSummaryVoice}
+                    />
                   </div>
                 )}
                 <Button

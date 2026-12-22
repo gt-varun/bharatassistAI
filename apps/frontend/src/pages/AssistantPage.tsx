@@ -51,6 +51,7 @@ export const AssistantPage: React.FC = () => {
   const [messages, setMessages] = useState<Message[]>([]);
   const [input, setInput] = useState('');
   const [pending, setPending] = useState(false);
+  const [voiceListeningReady, setVoiceListeningReady] = useState(false);
   const [conversationId, setConversationId] = useState<string | null>(null);
   const interactionMode = useInteractionMode();
   const { say } = useSpeak();
@@ -119,11 +120,23 @@ export const AssistantPage: React.FC = () => {
   }, [messages, pending]);
 
   useEffect(() => {
-    if (explainRequested || interactionMode !== 'voice' || messages.length > 0 || pending || voicePromptSpoken.current) return;
+    if (interactionMode !== 'voice') {
+      setVoiceListeningReady(false);
+      return;
+    }
+    if (explainRequested || messages.length > 0 || pending) return;
     if (isAuthenticated && !schemeSlug && recentConversations === undefined) return;
-    if (recentConversations?.length) return;
+    if (recentConversations?.length) {
+      setVoiceListeningReady(true);
+      return;
+    }
+    if (voicePromptSpoken.current) return;
     voicePromptSpoken.current = true;
-    say(t('assistant.voicePrompt'));
+    setVoiceListeningReady(false);
+    void say(t('assistant.voicePrompt')).then(
+      () => setVoiceListeningReady(true),
+      () => setVoiceListeningReady(true)
+    );
   }, [explainRequested, interactionMode, isAuthenticated, messages.length, pending, recentConversations, say, schemeSlug, t]);
 
   const send = async (
@@ -135,6 +148,7 @@ export const AssistantPage: React.FC = () => {
     const trimmed = text.trim();
     if (!trimmed || pending) return;
 
+    if (interactionMode === 'voice') setVoiceListeningReady(false);
     const userMessage: Message = { id: crypto.randomUUID(), role: 'user', text: trimmed };
     setMessages((prev) => [...prev, userMessage]);
     setInput('');
@@ -205,6 +219,7 @@ export const AssistantPage: React.FC = () => {
       if (speakReply) await say(message);
     } finally {
       setPending(false);
+      if (interactionMode === 'voice') setVoiceListeningReady(true);
       inputRef.current?.focus();
     }
   };
@@ -384,6 +399,8 @@ export const AssistantPage: React.FC = () => {
             showTranscript
             showPrivacyNotice
             continuousConversation
+            autoStart={interactionMode === 'voice' && voiceListeningReady && !pending}
+            idleTimeoutMs={15_000}
             onResult={(text) => send(text, true)}
           />
               <button type="button" onClick={requestInteractionModeChange} className="text-xs text-sanction underline underline-offset-4">

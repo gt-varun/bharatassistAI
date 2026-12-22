@@ -13,11 +13,23 @@ vi.mock('../voice', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../voice')>();
   return {
     ...actual,
-    MicButton: ({ onResult, recognitionLanguage }: { onResult: (text: string) => void; recognitionLanguage?: string }) => {
+    MicButton: ({ onResult, recognitionLanguage, autoStart, continuousConversation, idleTimeoutMs }: {
+      onResult: (text: string) => void;
+      recognitionLanguage?: string;
+      autoStart?: boolean;
+      continuousConversation?: boolean;
+      idleTimeoutMs?: number;
+    }) => {
       voiceState.recognitionLanguage = recognitionLanguage;
-      return <button type="button" onClick={() => onResult(voiceState.transcript)}>Tap to speak</button>;
+      return <button
+        type="button"
+        data-auto-start={autoStart ? 'yes' : 'no'}
+        data-continuous={continuousConversation ? 'yes' : 'no'}
+        data-idle-timeout={idleTimeoutMs}
+        onClick={() => onResult(voiceState.transcript)}
+      >Tap to speak</button>;
     },
-    useSpeak: () => ({ say: vi.fn(), stop: vi.fn(), speaking: false })
+    useSpeak: () => ({ say: vi.fn(() => Promise.resolve()), stop: vi.fn(), speaking: false })
   };
 });
 
@@ -77,6 +89,32 @@ describe('AiOnboardingPage Component Tests', () => {
     fireEvent.click(screen.getByRole('button', { name: /Yes, correct/i }));
     await waitFor(() => expect(screen.getByText(/What should we call you\?/i)).toBeDefined());
     expect(screen.queryByRole('button', { name: 'Tap to speak' })).toBeNull();
+  });
+
+  it('automatically listens after the first question in voice mode and keeps the mic available for 15 seconds', async () => {
+    renderComponent();
+    await chooseLanguageAndMode('voice');
+    await waitFor(() => expect(screen.getByText(/What should we call you\?/i)).toBeDefined());
+
+    const voiceButtons = screen.getAllByRole('button', { name: 'Tap to speak' });
+    await waitFor(() => expect(voiceButtons.some((button) => button.getAttribute('data-auto-start') === 'yes')).toBe(true));
+    expect(voiceButtons.some((button) => button.getAttribute('data-continuous') === 'yes')).toBe(true);
+    expect(voiceButtons.some((button) => button.getAttribute('data-idle-timeout') === '15000')).toBe(true);
+  });
+
+  it('automatically re-arms listening after the app speaks a confirmation question', async () => {
+    renderComponent();
+    await chooseLanguageAndMode('voice');
+    await waitFor(() => expect(screen.getByText(/What should we call you\?/i)).toBeDefined());
+    const input = screen.getByPlaceholderText(/Your name/i);
+    fireEvent.change(input, { target: { value: 'Ramesh Kumar' } });
+    fireEvent.submit(input.closest('form')!);
+
+    await waitFor(() => expect(screen.getByText(/We understood.*Ramesh Kumar/i)).toBeDefined());
+    await waitFor(() => {
+      const mic = screen.getAllByRole('button', { name: 'Tap to speak' });
+      expect(mic.some((button) => button.getAttribute('data-auto-start') === 'yes')).toBe(true);
+    });
   });
 
   it('uses auto-detected speech for the initial spoken language choice', () => {

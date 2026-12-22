@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { SPEECH_SILENCE_DEBOUNCE_MS } from './recognition';
 
 class FakeSpeechRecognition {
   static current?: FakeSpeechRecognition;
@@ -35,7 +36,7 @@ describe('voice turn silence handling', () => {
     FakeSpeechRecognition.current = undefined;
   });
 
-  it('submits the captured utterance after 500 ms of silence', async () => {
+  it('submits the captured utterance after one second of silence', async () => {
     vi.useFakeTimers();
     (window as Window & { SpeechRecognition?: unknown }).SpeechRecognition = FakeSpeechRecognition;
     const { listen } = await import('./recognition');
@@ -44,9 +45,9 @@ describe('voice turn silence handling', () => {
     let settled = false;
     void session.result.then(() => { settled = true; });
     expect(FakeSpeechRecognition.current).toBeDefined();
-    await vi.advanceTimersByTimeAsync(499);
+    await vi.advanceTimersByTimeAsync(SPEECH_SILENCE_DEBOUNCE_MS - 1);
     expect(settled).toBe(false);
-    await vi.advanceTimersByTimeAsync(500);
+    await vi.advanceTimersByTimeAsync(1);
     await expect(session.result).resolves.toContain('education');
     expect(settled).toBe(true);
   });

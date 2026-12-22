@@ -10,6 +10,10 @@ interface MicButtonProps {
   onResult: (text: string) => void | Promise<void>;
   /** One tap starts a voice conversation that resumes listening after replies. */
   continuousConversation?: boolean;
+  /** Start a voice turn without requiring a tap when a spoken prompt is done. */
+  autoStart?: boolean;
+  /** End an otherwise open session after this long without recognised speech. */
+  idleTimeoutMs?: number;
   /** `lg` is the primary "speak your answer" control on an onboarding step. */
   size?: 'sm' | 'lg';
   /** Show the words as they are recognised, and any error, beneath. */
@@ -34,6 +38,8 @@ interface MicButtonProps {
 export const MicButton: React.FC<MicButtonProps> = ({
   onResult,
   continuousConversation = false,
+  autoStart = false,
+  idleTimeoutMs = 15_000,
   size = 'sm',
   showTranscript = false,
   showPrivacyNotice = false,
@@ -43,7 +49,13 @@ export const MicButton: React.FC<MicButtonProps> = ({
 }) => {
   const { t } = useTranslation();
   const interactionMode = useInteractionMode();
-  const { mode, supported, state, partial, error, toggle } = useVoiceInput({ onResult, recognitionLanguage, continuousConversation });
+  const { mode, supported, state, partial, error, toggle } = useVoiceInput({
+    onResult,
+    recognitionLanguage,
+    continuousConversation,
+    autoStart,
+    idleTimeoutMs
+  });
 
   if (interactionMode === 'typing' && !forceEnabled) return null;
   if (mode === null) return null;

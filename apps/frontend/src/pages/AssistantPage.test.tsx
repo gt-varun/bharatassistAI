@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router-dom';
@@ -7,18 +7,29 @@ import { AuthProvider } from '../auth/AuthContext';
 import { apiClient, clearAuthTokens } from '../api/client';
 import '../i18n/config';
 
+class FakeAssistantSpeechRecognition {
+  onend?: () => void;
+  start() {}
+  stop() { this.onend?.(); }
+}
+
 describe('AssistantPage Component Tests', () => {
   let queryClient: QueryClient;
 
   beforeEach(() => {
     vi.clearAllMocks();
     clearAuthTokens();
+    localStorage.removeItem('bharatassist_interaction_mode');
     queryClient = new QueryClient({
       defaultOptions: {
         queries: { retry: false },
         mutations: { retry: false }
       }
     });
+  });
+
+  afterEach(() => {
+    delete (window as Window & { SpeechRecognition?: unknown }).SpeechRecognition;
   });
 
   const renderComponent = (initialEntries = ['/assistant']) => {
@@ -39,6 +50,14 @@ describe('AssistantPage Component Tests', () => {
     expect(screen.getByText(/Ask the assistant/i)).toBeDefined();
     expect(screen.getByText(/Ask it the way you would ask a person/i)).toBeDefined();
     expect(screen.getByText(/What does "domicile certificate" mean\?/i)).toBeDefined();
+  });
+
+  it('automatically opens the microphone in voice mode after the spoken welcome', async () => {
+    localStorage.setItem('bharatassist_interaction_mode', 'voice');
+    (window as Window & { SpeechRecognition?: unknown }).SpeechRecognition = FakeAssistantSpeechRecognition;
+    renderComponent(['/assistant']);
+
+    await waitFor(() => expect(screen.getByRole('button', { name: /Listening/i })).toBeDefined());
   });
 
   it('sends question on opener click and displays grounded AI response with sources', async () => {

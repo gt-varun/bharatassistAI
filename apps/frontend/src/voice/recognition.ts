@@ -28,6 +28,9 @@ import { detectAutomaticSpeechLanguage, speechLocale, whisperLanguage } from './
 
 export type RecognitionMode = 'native' | 'web' | 'server' | 'none';
 
+/** Speech is submitted after this much uninterrupted silence. */
+export const SPEECH_SILENCE_DEBOUNCE_MS = 1000;
+
 export class MicrophoneDeniedError extends Error {
   constructor() {
     super('Microphone permission was refused.');
@@ -84,6 +87,8 @@ export interface ListenOptions {
   fallbackLanguage?: string;
   /** Called with words as they are recognised, where the layer supports it. */
   onPartial?: (text: string) => void;
+  /** Called while the microphone detects speech, including before transcription. */
+  onSpeechActivity?: () => void;
   /** Called once recording stops and the text is being worked out. */
   onProcessing?: () => void;
 }
@@ -99,7 +104,7 @@ export interface ListenSession {
  * 1. Native
  * ------------------------------------------------------------------ */
 
-async function listenNative({ language, onPartial }: ListenOptions): Promise<ListenSession> {
+async function listenNative({ language, onPartial, onSpeechActivity }: ListenOptions): Promise<ListenSession> {
   const permission = await SpeechRecognition.checkPermissions();
   if (permission.speechRecognition !== 'granted') {
     const asked = await SpeechRecognition.requestPermissions();
@@ -112,17 +117,30 @@ async function listenNative({ language, onPartial }: ListenOptions): Promise<Lis
   });
 
   let latest = '';
+  let silenceTimer: ReturnType<typeof setTimeout> | undefined;
+  let settled = false;
   const listener = await SpeechRecognition.addListener('partialResults', (data: any) => {
     const text = data?.matches?.[0] ?? '';
     if (text) {
       latest = text;
+      onSpeechActivity?.();
       onPartial?.(text);
+      if (silenceTimer) clearTimeout(silenceTimer);
+      silenceTimer = setTimeout(() => void finish(), SPEECH_SILENCE_DEBOUNCE_MS);
     }
   });
 
   const finish = async () => {
+    if (settled) return;
+    settled = true;
+    if (silenceTimer) clearTimeout(silenceTimer);
     await listener.remove().catch(() => undefined);
     settle(latest.trim());
+  };
+
+  const finishAfterSilence = () => {
+    if (silenceTimer) clearTimeout(silenceTimer);
+    silenceTimer = setTimeout(() => void finish(), SPEECH_SILENCE_DEBOUNCE_MS);
   };
 
   void SpeechRecognition.start({
@@ -136,14 +154,15 @@ async function listenNative({ language, onPartial }: ListenOptions): Promise<Lis
     .then((res: any) => {
       const finalText = res?.matches?.[0];
       if (finalText) latest = finalText;
-      void finish();
+      finishAfterSilence();
     })
-    .catch(() => void finish());
+    .catch(() => finishAfterSilence());
 
   return {
     result,
     stop: () => {
       void SpeechRecognition.stop().catch(() => undefined);
+      void finish();
     }
   };
 }
@@ -152,7 +171,7 @@ async function listenNative({ language, onPartial }: ListenOptions): Promise<Lis
  * 2. Web Speech API
  * ------------------------------------------------------------------ */
 
-function listenWeb({ language, onPartial }: ListenOptions): ListenSession {
+function listenWeb({ language, onPartial, onSpeechActivity }: ListenOptions): ListenSession {
   const Ctor = webSpeechCtor()!;
   const recogniser = new Ctor();
   recogniser.lang = speechLocale(language);
@@ -191,21 +210,22 @@ function listenWeb({ language, onPartial }: ListenOptions): ListenSession {
       onPartial?.(latest);
       // `onspeechend` is not reliably emitted by Chromium when continuous
       // recognition is enabled. Resetting here means every transcript update
-      // extends the silence window, and a quiet 500 ms always finalizes it.
+      // extends the silence window, and a quiet second finalizes the turn.
       if (silenceTimer) clearTimeout(silenceTimer);
       silenceTimer = setTimeout(() => {
         try { recogniser.stop(); } catch { /* Engine may have stopped itself. */ }
-      }, 500);
+      }, SPEECH_SILENCE_DEBOUNCE_MS);
     }
   };
   recogniser.onspeechstart = () => {
+    onSpeechActivity?.();
     if (silenceTimer) clearTimeout(silenceTimer);
   };
   recogniser.onspeechend = () => {
     if (silenceTimer) clearTimeout(silenceTimer);
-    // Submit promptly after a short pause so a voice-first citizen does not
-    // have to discover that they must tap the microphone a second time.
-    silenceTimer = setTimeout(() => recogniser.stop(), 500);
+    // Keep natural pauses inside a sentence, then submit after one full
+    // second of silence so the speaker can finish a thought.
+    silenceTimer = setTimeout(() => recogniser.stop(), SPEECH_SILENCE_DEBOUNCE_MS);
   };
   recogniser.onerror = (event: any) => {
     if (event?.error === 'not-allowed' || event?.error === 'service-not-allowed') {
@@ -233,7 +253,7 @@ function listenWeb({ language, onPartial }: ListenOptions): ListenSession {
  * 3. Server (Whisper)
  * ------------------------------------------------------------------ */
 
-async function listenServer({ language, onProcessing }: ListenOptions): Promise<ListenSession> {
+async function listenServer({ language, onProcessing, onSpeechActivity }: ListenOptions): Promise<ListenSession> {
   let stream: MediaStream;
   try {
     stream = await navigator.mediaDevices.getUserMedia({ audio: true });
@@ -283,7 +303,7 @@ async function listenServer({ language, onProcessing }: ListenOptions): Promise<
   recorder.start();
 
   // MediaRecorder has no speech boundary events. Measure the live input so
-  // this fallback can finish after 500 ms of quiet, once speech has begun.
+  // this fallback can finish after one second of quiet, once speech has begun.
   // If Web Audio is unavailable, the stop button remains available.
   if (window.AudioContext) {
     try {
@@ -305,7 +325,8 @@ async function listenServer({ language, onProcessing }: ListenOptions): Promise<
         if (rms > 0.025) {
           speechStarted = true;
           lastSpeechAt = performance.now();
-        } else if (speechStarted && performance.now() - lastSpeechAt >= 500 && recorder.state !== 'inactive') {
+          onSpeechActivity?.();
+        } else if (speechStarted && performance.now() - lastSpeechAt >= SPEECH_SILENCE_DEBOUNCE_MS && recorder.state !== 'inactive') {
           recorder.stop();
         }
       }, 100);
