@@ -306,6 +306,9 @@ export async function handleAssistantMessage(
     const schemeContext = contextSchemes.map(formatSchemeForContext).join('\n\n---\n\n');
     const context = profileContext ? `${profileContext}\n\n${schemeContext}` : schemeContext;
     const systemInstruction = buildSystemInstruction(intent, language);
+    const modelPrompt = discoverySegment
+      ? `Find public ${discoverySegment.replace('_', ' ')} government schemes from the retrieved records. The citizen asked for category information, not a personal eligibility decision. Do not infer a location, identity, or other details from their speech transcript.`
+      : message;
 
     // The cache key includes the full context (schemes + profile), not just
     // the raw message — two citizens asking the same words but grounded in
@@ -317,7 +320,7 @@ export async function handleAssistantMessage(
       const result = await callAI({
         caller: 'assistant',
         promptVersion: ASSISTANT_PROMPT_VERSION,
-        prompt: message,
+        prompt: modelPrompt,
         context,
         systemInstruction,
         cacheKey,

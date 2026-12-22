@@ -67,9 +67,11 @@ describe('classifyIntent', () => {
     expect(classifyIntent('எனக்கு விவசாய திட்டங்கள் வேண்டும்')).toBe('recommend');
     expect(classifyIntent('Tell me about old age pension schemes')).toBe('recommend');
     expect(classifyIntent('I need housing scheme details')).toBe('recommend');
+    expect(classifyIntent('எனக்கு பெங்கல் க்கு உதவி செய்யுமாறு உள்ள ஸ்கீம்')).toBe('recommend');
     expect(publicDiscoverySegmentFor('Show me agriculture schemes')).toBe('farmer');
     expect(publicDiscoverySegmentFor('Tell me about old age pension schemes')).toBe('senior_citizen');
     expect(publicDiscoverySegmentFor('I need housing scheme details')).toBe('general');
+    expect(publicDiscoverySegmentFor('எனக்கு பெங்கல் க்கு உதவி செய்யுமாறு உள்ள ஸ்கீம்')).toBe('women');
   });
 });
 

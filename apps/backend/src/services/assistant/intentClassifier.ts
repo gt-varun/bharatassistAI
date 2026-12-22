@@ -20,7 +20,9 @@ export type AssistantIntent =
 const PUBLIC_DISCOVERY_SEGMENTS: Array<{ segment: string; pattern: RegExp }> = [
   { segment: 'student', pattern: /education|school|college|student|scholarship|study|tuition|கல்வி|படிப்பு|உதவித்தொகை|மாணவர்|ಶಿಕ್ಷಣ|ವಿದ್ಯಾರ್ಥಿ|ಎಜುಕೇಶನ್|शिक्षा|पढ़ाई|छात्र|विद्यार्थी|విద్య|చదువు|വിദ്യാഭ്യാസം|പഠനം|શિક્ષણ|શિક્ષણ|শিক্ষা|পড়াশোনা|ਸਿੱਖਿਆ|تعلیم/i },
   { segment: 'farmer', pattern: /farmer|farming|agriculture|crop|irrigation|ಕೃಷಿ|ರೈತ|விவசாய|விவசாயி|రైతు|వ్యవసాయ|किसान|खेती|कृषि|کسان|زراعت|കർഷകൻ|കൃഷി|ખેડૂત|ખેતી|কৃষক|কৃষি|ਕਿਸਾਨ|ਖੇਤੀ/i },
-  { segment: 'women', pattern: /women|woman|girl|महिला|பெண்கள்|பெண்|ಮಹಿಳೆ|మహిళ|സ്ത്രീ|സ്ത്രീകൾ|મહિલા|নারী|মহিলা|ਔਰਤ|خواتین/i },
+  // Tamil ASR frequently renders பெண்கள் as பெங்கல்/பெண்கல், so keep those
+  // common speech-recognition variants in the same public category.
+  { segment: 'women', pattern: /women|woman|girl|महिला|பெண்கள்|பெண்கல்|பெங்கல்|பெண்|மகளிர்|ಮಹಿಳೆ|ಮಹಿಳೆಯರು|ಮಹಿಳಾ|మహిళ|మహిళలకు|స్త్రీ|സ്ത്രീകൾ|വനിത|મહિલા|নারী|মহিলা|ਔਰત|خواتین/i },
   { segment: 'senior_citizen', pattern: /senior|elderly|old age|pension|widow|முதியோர்|மூத்த குடிமக்கள்|ಹಿರಿಯ ನಾಗರಿಕ|ವೃದ್ಧಾಪ್ಯ|वरिष्ठ|बुजुर्ग|वृद्धावस्था|వృద్ధాప్య|മുതിർന്ന|વૃદ્ધ|বয়স্ক|ਬਜ਼ੁਰਗ|پنشن/i },
   { segment: 'msme', pattern: /msme|small business|micro.?enterprise|entrepreneur|business loan|startup|தொழில்|சிறு வணிகம்|ಸಣ್ಣ ಉದ್ಯಮ|ವ್ಯವಹಾರ|लघु उद्योग|व्यवसाय|उद्यम|వ్యాపార|చిన్న వ్యాపార|സംരംഭം|વ્યવસાય|ক্ষুদ্র ব্যবসা|ਛੋਟਾ ਕਾਰੋਬਾਰ/i },
   { segment: 'pwd', pattern: /disabilit|disabled|pwd| दिव्यांग|विकलांग|மாற்றுத்திறனாளி|மாற்றுத்திறன்|ಅಂಗವಿಕಲ|ವಿಕಲಚೇತನ|వికలాంగ|దివ్యాంగ|വൈകല്യം|અપંગ|દિવ્યાંગ|প্রতিবন্ধী|ਦਿਵਿਆਂਗ|معذور/i },
