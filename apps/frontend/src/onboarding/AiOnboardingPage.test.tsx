@@ -27,6 +27,7 @@ describe('AiOnboardingPage Component Tests', () => {
   beforeEach(() => {
     vi.restoreAllMocks();
     localStorage.clear();
+    sessionStorage.clear();
     voiceState.recognitionLanguage = undefined;
     voiceState.transcript = 'My name is Ramesh Kumar. I live in Madhya Pradesh. I am 20 and I am a student.';
     queryClient = new QueryClient({

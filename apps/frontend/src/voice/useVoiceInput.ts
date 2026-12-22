@@ -58,6 +58,7 @@ export function useVoiceInput({ onResult, recognitionLanguage }: UseVoiceInputOp
     try {
       const session = await listen({
         language: recognitionLanguage ?? i18n.language,
+        fallbackLanguage: i18n.language,
         onPartial: (text) => mountedRef.current && setPartial(text),
         onProcessing: () => mountedRef.current && setState('processing')
       });

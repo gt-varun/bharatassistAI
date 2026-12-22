@@ -7,6 +7,8 @@ import { MobileTabBar } from './MobileTabBar';
 import { LanguageSelector } from '../ui/LanguageSelector';
 import { AssistantWidget } from '../assistant/AssistantWidget';
 import { registerBackInterceptor } from '../../native/backButton';
+import { AccessModePrompt } from '../access/AccessModePrompt';
+import { requestInteractionModeChange, useInteractionMode } from '../../access/interactionMode';
 
 /**
  * The signed-in shell, in two shapes for one set of routes.
@@ -34,6 +36,7 @@ export const AppShell: React.FC = () => {
   const navigate = useNavigate();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [query, setQuery] = useState('');
+  const interactionMode = useInteractionMode();
   const searchRef = useRef<HTMLInputElement>(null);
 
   // ⌘K / Ctrl-K puts the cursor in search from anywhere in the app.
@@ -141,6 +144,11 @@ export const AppShell: React.FC = () => {
             <div className="ml-auto shrink-0">
               <LanguageSelector className="w-auto xs:w-[8.5rem] lg:w-[10.5rem]" />
             </div>
+            {interactionMode && (
+              <button type="button" onClick={requestInteractionModeChange} className="rounded-md border border-rule-strong bg-surface px-2.5 py-2 text-xs font-medium text-ink-2 hover:border-sanction hover:text-sanction">
+                {interactionMode === 'voice' ? t('onboarding.voiceMode') : t('onboarding.typingMode')}
+              </button>
+            )}
           </div>
         </header>
 
@@ -158,6 +166,7 @@ export const AppShell: React.FC = () => {
 
       <MobileTabBar onOpenMore={() => setMobileOpen(true)} moreOpen={mobileOpen} />
       <AssistantWidget />
+      <AccessModePrompt />
     </div>
   );
 };

@@ -12,6 +12,7 @@ describe('LandingPage Component Tests', () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    localStorage.setItem('bharatassist_interaction_mode', 'typing');
     queryClient = new QueryClient({
       defaultOptions: {
         queries: { retry: false },

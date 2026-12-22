@@ -12,6 +12,7 @@ import { MicButton, SpeakButton } from '../voice';
 import { cn } from '../lib/utils';
 import { useSpeak } from '../voice';
 import { SchemeRecord } from '../components/scheme/SchemeRecord';
+import { requestInteractionModeChange, useInteractionMode } from '../access/interactionMode';
 
 interface MessageSource {
   id: string;
@@ -51,7 +52,9 @@ export const AssistantPage: React.FC = () => {
   const [input, setInput] = useState('');
   const [pending, setPending] = useState(false);
   const [conversationId, setConversationId] = useState<string | null>(null);
+  const interactionMode = useInteractionMode();
   const { say } = useSpeak();
+  const voicePromptSpoken = useRef(false);
   const hydratedHistory = useRef(false);
   const endRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
@@ -113,7 +116,15 @@ export const AssistantPage: React.FC = () => {
     }
   }, [messages, pending]);
 
-  const send = async (text: string, speakReply = false) => {
+  useEffect(() => {
+    if (interactionMode !== 'voice' || messages.length > 0 || pending || voicePromptSpoken.current) return;
+    if (isAuthenticated && !schemeSlug && recentConversations === undefined) return;
+    if (recentConversations?.length) return;
+    voicePromptSpoken.current = true;
+    say(t('assistant.voicePrompt'));
+  }, [interactionMode, isAuthenticated, messages.length, pending, recentConversations, say, schemeSlug, t]);
+
+  const send = async (text: string, speakReply = interactionMode === 'voice') => {
     const trimmed = text.trim();
     if (!trimmed || pending) return;
 
@@ -212,14 +223,16 @@ export const AssistantPage: React.FC = () => {
             <p className="mx-auto mt-1.5 max-w-md text-[0.875rem] leading-relaxed text-ink-2">
               {t('assistant.openersDesc')}
             </p>
-            <div className="mt-5 flex flex-col items-center gap-2">
-              <MicButton
-                size="lg"
-                showTranscript
-                showPrivacyNotice
-                onResult={(text) => void send(text, true)}
-              />
-            </div>
+            {interactionMode !== 'voice' && (
+              <div className="mt-5 flex flex-col items-center gap-2">
+                <MicButton
+                  size="lg"
+                  showTranscript
+                  showPrivacyNotice
+                  onResult={(text) => void send(text, true)}
+                />
+              </div>
+            )}
             <ul className="mx-auto mt-6 grid max-w-xl gap-2 sm:grid-cols-2">
               {OPENER_KEYS.map((key) => {
                 const opener = t(key);
@@ -342,42 +355,47 @@ export const AssistantPage: React.FC = () => {
         className="dock-above-tabbar sticky mt-8 bg-paper pb-4 pt-2"
       >
         <div className="flex items-end gap-2 rounded-lg border border-rule-strong bg-surface p-2 shadow-card transition-[border-color,box-shadow] focus-within:border-sanction focus-within:shadow-focus">
-          <label htmlFor="assistant-input" className="sr-only">
-            {t('assistant.askQuestion')}
-          </label>
-          <textarea
-            ref={inputRef}
-            id="assistant-input"
-            rows={1}
-            value={input}
-            onChange={(e) => {
-              setInput(e.target.value);
-              e.target.style.height = 'auto';
-              e.target.style.height = `${Math.min(e.target.scrollHeight, 160)}px`;
-            }}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' && !e.shiftKey) {
-                e.preventDefault();
-                send(input);
-              }
-            }}
-            placeholder={t('assistant.placeholder')}
-            className="max-h-40 min-h-[2.5rem] flex-1 resize-none bg-transparent px-2 py-2 text-[1rem] text-ink outline-none placeholder:text-ink-4 sm:text-[0.9375rem]"
-          />
-          {/*
-            Ask out loud. The transcript lands in the same field typing
-            would fill, so the citizen can correct a misheard word before
-            sending rather than having it fired off behind their back.
-          */}
-          <MicButton
-            showTranscript
-            showPrivacyNotice
-            onResult={(text) => void send(text, true)}
-          />
-
-          <Button type="submit" size="icon" disabled={!input.trim() || pending} aria-label={t('assistant.send')}>
-            <ArrowUp className="h-4 w-4" />
-          </Button>
+          {interactionMode === 'voice' ? (
+            <div className="flex flex-1 flex-col items-center gap-2 py-2">
+              <p className="text-center text-sm text-ink-2">{t('assistant.voicePrompt')}</p>
+              <MicButton size="lg" showTranscript showPrivacyNotice onResult={(text) => void send(text, true)} />
+              <button type="button" onClick={requestInteractionModeChange} className="text-xs text-sanction underline underline-offset-4">
+                {t('onboarding.typingMode')}
+              </button>
+            </div>
+          ) : (
+            <>
+              <label htmlFor="assistant-input" className="sr-only">{t('assistant.askQuestion')}</label>
+              <textarea
+                ref={inputRef}
+                id="assistant-input"
+                rows={1}
+                value={input}
+                onChange={(e) => {
+                  setInput(e.target.value);
+                  e.target.style.height = 'auto';
+                  e.target.style.height = `${Math.min(e.target.scrollHeight, 160)}px`;
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' && !e.shiftKey) {
+                    e.preventDefault();
+                    send(input);
+                  }
+                }}
+                placeholder={t('assistant.placeholder')}
+                className="max-h-40 min-h-[2.5rem] flex-1 resize-none bg-transparent px-2 py-2 text-[1rem] text-ink outline-none placeholder:text-ink-4 sm:text-[0.9375rem]"
+              />
+              <MicButton showTranscript showPrivacyNotice onResult={(text) => void send(text, true)} />
+              {interactionMode === 'typing' && (
+                <button type="button" onClick={requestInteractionModeChange} className="whitespace-nowrap text-xs text-sanction underline underline-offset-4">
+                  {t('onboarding.voiceMode')}
+                </button>
+              )}
+              <Button type="submit" size="icon" disabled={!input.trim() || pending} aria-label={t('assistant.send')}>
+                <ArrowUp className="h-4 w-4" />
+              </Button>
+            </>
+          )}
         </div>
         <p className="mt-2 text-[0.8125rem] text-ink-3">
           {t('assistant.disclaimer')}

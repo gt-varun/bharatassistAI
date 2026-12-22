@@ -27,6 +27,23 @@ export const SPEECH_LOCALES: Record<string, string> = {
 export const speechLocale = (language: string): string =>
   SPEECH_LOCALES[language?.split('-')[0]] ?? 'en-IN';
 
+/** Prefer a supported device/browser locale when no app language is known yet. */
+export function detectAutomaticSpeechLanguage(
+  browserLanguages: readonly string[] = typeof navigator === 'undefined'
+    ? []
+    : navigator.languages?.length
+      ? navigator.languages
+      : [navigator.language],
+  fallback = 'en'
+): string {
+  for (const candidate of browserLanguages) {
+    const language = candidate?.split('-')[0]?.toLowerCase();
+    if (language && SPEECH_LOCALES[language]) return language;
+  }
+  const normalizedFallback = fallback?.split('-')[0]?.toLowerCase();
+  return normalizedFallback && SPEECH_LOCALES[normalizedFallback] ? normalizedFallback : 'en';
+}
+
 /**
  * Whisper takes a bare ISO-639-1 code, not a region tag — passing `hi-IN`
  * makes it fall back to auto-detection, which for short utterances in a

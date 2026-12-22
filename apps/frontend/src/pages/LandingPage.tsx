@@ -23,6 +23,7 @@ import { Skeleton } from '../components/ui/skeleton';
 import { SEGMENTS, BENEFIT_TYPES } from '../lib/taxonomy';
 import { ALL_LANGUAGES } from '../i18n/config';
 import { formatDate } from '../lib/format';
+import { AccessModePrompt } from '../components/access/AccessModePrompt';
 
 /**
  * Real phrasings citizens use — the placeholder teaches the search. These are
@@ -545,6 +546,7 @@ export const LandingPage: React.FC = () => {
       <PublicFooter />
 
       <QuickMatchDialog open={quickMatchOpen} onOpenChange={setQuickMatchOpen} />
+      <AccessModePrompt />
     </div>
   );
 };

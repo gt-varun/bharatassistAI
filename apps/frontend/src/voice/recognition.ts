@@ -1,7 +1,7 @@
 import { SpeechRecognition } from '@capacitor-community/speech-recognition';
 import { apiClient } from '../api/client';
 import { isNative } from '../native/platform';
-import { speechLocale, whisperLanguage } from './speechLocales';
+import { detectAutomaticSpeechLanguage, speechLocale, whisperLanguage } from './speechLocales';
 
 /**
  * Speech to text, in three layers.
@@ -80,6 +80,8 @@ export async function detectRecognitionMode(): Promise<RecognitionMode> {
 export interface ListenOptions {
   /** App language code (`hi`, `kn`…). */
   language: string;
+  /** Used on local recognizers when the initial language is not yet known. */
+  fallbackLanguage?: string;
   /** Called with words as they are recognised, where the layer supports it. */
   onPartial?: (text: string) => void;
   /** Called once recording stops and the text is being worked out. */
@@ -287,6 +289,13 @@ export async function listen(options: ListenOptions): Promise<ListenSession> {
   // transcription is configured, let Whisper identify the spoken language.
   if (options.language === 'auto' && canRecord() && (await serverTranscriptionAvailable())) {
     return listenServer(options);
+  }
+
+  if (options.language === 'auto') {
+    options = {
+      ...options,
+      language: detectAutomaticSpeechLanguage(undefined, options.fallbackLanguage ?? 'en')
+    };
   }
 
   const mode = await detectRecognitionMode();

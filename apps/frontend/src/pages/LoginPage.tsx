@@ -150,7 +150,7 @@ export const LoginPage: React.FC = () => {
     }
   };
 
-  const usePasskey = async () => {
+  const signInWithPhonePasskey = async () => {
     setError(''); setBusy(true);
     try { await signInWithPasskey(phone); navigate(from, { replace: true }); }
     catch (err) { setError(readableError(err, 'Passkey sign-in failed. Try a code instead.')); }
@@ -390,7 +390,7 @@ export const LoginPage: React.FC = () => {
                   </div>
 
                   {phone.replace(/\D/g, '').length >= 10 && (
-                    <Button type="button" variant="outline" className="w-full" disabled={busy} onClick={() => void usePasskey()}>
+                    <Button type="button" variant="outline" className="w-full" disabled={busy} onClick={() => void signInWithPhonePasskey()}>
                       <Fingerprint className="h-4 w-4" /> Use this phone’s fingerprint or screen lock
                     </Button>
                   )}

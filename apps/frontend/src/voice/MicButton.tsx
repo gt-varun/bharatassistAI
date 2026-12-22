@@ -2,6 +2,7 @@ import React from 'react';
 import { useTranslation } from 'react-i18next';
 import { Loader2, Mic, Square } from 'lucide-react';
 import { cn } from '../lib/utils';
+import { useInteractionMode } from '../access/interactionMode';
 import { useVoiceInput } from './useVoiceInput';
 
 interface MicButtonProps {
@@ -15,6 +16,8 @@ interface MicButtonProps {
   showPrivacyNotice?: boolean;
   /** Override STT language, for example auto-detect before language selection. */
   recognitionLanguage?: string;
+  /** Keep the microphone available inside the access-mode chooser. */
+  forceEnabled?: boolean;
   className?: string;
 }
 
@@ -32,11 +35,14 @@ export const MicButton: React.FC<MicButtonProps> = ({
   showTranscript = false,
   showPrivacyNotice = false,
   recognitionLanguage,
+  forceEnabled = false,
   className
 }) => {
   const { t } = useTranslation();
+  const interactionMode = useInteractionMode();
   const { mode, supported, state, partial, error, toggle } = useVoiceInput({ onResult, recognitionLanguage });
 
+  if (interactionMode === 'typing' && !forceEnabled) return null;
   if (mode === null) return null;
   if (!supported) {
     return showTranscript ? (

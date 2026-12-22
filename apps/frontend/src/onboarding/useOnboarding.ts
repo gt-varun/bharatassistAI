@@ -34,9 +34,9 @@ type Answers = Partial<Record<string, string | number>>;
  * citizen profile in this codebase. Saving per step would leave half-filled
  * profiles behind every abandoned run.
  */
-export function useOnboarding() {
+export function useOnboarding(initialStepIndex = 0) {
   const queryClient = useQueryClient();
-  const [index, setIndex] = useState(0);
+  const [index, setIndex] = useState(() => Math.min(Math.max(0, initialStepIndex), ONBOARDING_STEPS.length - 1));
   const [answers, setAnswers] = useState<Answers>({});
 
   const steps = ONBOARDING_STEPS;

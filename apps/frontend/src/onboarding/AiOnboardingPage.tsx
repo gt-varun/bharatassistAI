@@ -37,6 +37,7 @@ import {
 } from './questions';
 import { useOnboarding } from './useOnboarding';
 import { useLiveTranslation } from '../translation';
+import { getInteractionMode, setInteractionMode as storeInteractionMode } from '../access/interactionMode';
 
 interface PendingConfirmation {
   stepId: string;
@@ -52,6 +53,7 @@ export const AiOnboardingPage: React.FC = () => {
   const location = useLocation();
   const destination = (location.state as { from?: string } | null)?.from || '/dashboard';
 
+  const startingMode = getInteractionMode();
   const {
     steps,
     step,
@@ -65,7 +67,7 @@ export const AiOnboardingPage: React.FC = () => {
     applyExtractedProfile,
     save,
     profileDraft
-  } = useOnboarding();
+  } = useOnboarding(startingMode ? 2 : 0);
 
   // Mode and conversational states
   const [showSummary, setShowSummary] = useState(false);
@@ -79,7 +81,7 @@ export const AiOnboardingPage: React.FC = () => {
   const [pendingConfirmation, setPendingConfirmation] = useState<PendingConfirmation | null>(null);
   const [stateOnlyOnboarding, setStateOnlyOnboarding] = useState(false);
   const [autoSpeakEnabled, setAutoSpeakEnabled] = useState(true);
-  const [interactionMode, setInteractionMode] = useState<'voice' | 'typing' | null>(null);
+  const [interactionMode, setInteractionMode] = useState<'voice' | 'typing' | null>(startingMode);
 
   const { say, speaking: isSpeaking, stop } = useSpeak();
   const { texts: localizedStates } = useLiveTranslation(STATES, {
@@ -204,6 +206,7 @@ export const AiOnboardingPage: React.FC = () => {
     if (confirmedStepId === 'interactionMode') {
       const selectedMode = String(pendingConfirmation.rawValue) as 'voice' | 'typing';
       setInteractionMode(selectedMode);
+      storeInteractionMode(selectedMode);
       setAutoSpeakEnabled(selectedMode === 'voice');
     }
 
