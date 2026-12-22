@@ -143,6 +143,39 @@ describe('LoginPage happy paths', () => {
     });
   });
 
+  it('keeps listening and accumulates phone and OTP digits across natural speech pauses', async () => {
+    localStorage.setItem('bharatassist_interaction_mode', 'voice');
+    speechMock.transcripts = [
+      'nine eight', 'seven six five', 'four three two one zero',
+      'yes, send the code', 'one two', 'three four', 'five six'
+    ];
+    const post = vi.spyOn(apiClient, 'post')
+      .mockResolvedValueOnce({ data: { success: true, data: { message: 'OTP sent' } } } as any)
+      .mockResolvedValueOnce(makeSession({ phone: '+919876543210' }) as any);
+
+    renderLogin();
+    fireEvent.click(await screen.findByRole('button', { name: 'Tap to speak' }));
+    expect(await screen.findByText('2/10')).toBeDefined();
+    fireEvent.click(await screen.findByRole('button', { name: 'Tap to speak' }));
+    expect(await screen.findByText('5/10')).toBeDefined();
+    fireEvent.click(await screen.findByRole('button', { name: 'Tap to speak' }));
+    expect(await screen.findByLabelText('Mobile number')).toHaveProperty('value', '9876543210');
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Tap to speak' }));
+    await screen.findByLabelText('6-digit code');
+    fireEvent.click(await screen.findByRole('button', { name: 'Tap to speak' }));
+    expect(screen.getByLabelText('6-digit code')).toHaveProperty('value', '12');
+    fireEvent.click(await screen.findByRole('button', { name: 'Tap to speak' }));
+    expect(screen.getByLabelText('6-digit code')).toHaveProperty('value', '1234');
+    fireEvent.click(await screen.findByRole('button', { name: 'Tap to speak' }));
+
+    expect(await screen.findByText('Dashboard is ready')).toBeDefined();
+    expect(post).toHaveBeenNthCalledWith(1, '/auth/send-otp', { phone: '9876543210' });
+    expect(post).toHaveBeenNthCalledWith(2, '/auth/verify-otp', {
+      phone: '9876543210', otp: '123456', intent: 'signin', preferredLanguage: 'en'
+    });
+  });
+
   it('registers by email and password, then continues into the app', async () => {
     const post = vi.spyOn(apiClient, 'post')
       .mockResolvedValueOnce(makeSession({ email: 'citizen@example.com' }) as any);

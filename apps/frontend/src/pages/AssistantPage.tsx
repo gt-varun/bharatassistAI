@@ -71,6 +71,62 @@ export const AssistantPage: React.FC = () => {
   const hydratedHistory = useRef(Boolean(assistantHandoff));
   const endRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
+  const displayedLanguageRef = useRef(i18n.language);
+  const translationRunRef = useRef(0);
+
+  // Keep this conversation in the newly selected language. This updates the
+  // existing messages in place and preserves ids, sources and conversationId.
+  useEffect(() => {
+    const targetLang = i18n.language;
+    if (displayedLanguageRef.current === targetLang) return;
+    displayedLanguageRef.current = targetLang;
+    const runId = ++translationRunRef.current;
+    if (!messages.length && !input.trim()) return;
+
+    const snapshot = messages.map((message) => ({
+      id: message.id,
+      text: message.text,
+      sourceNames: message.sources?.map((source) => source.name) ?? []
+    }));
+    const texts = snapshot.flatMap((message) => [message.text, ...message.sourceNames]);
+    const inputAtChange = input;
+    const inputIndex = inputAtChange.trim() ? texts.push(inputAtChange) - 1 : -1;
+
+    const translateChunks = async () => {
+      const translations: string[] = [];
+      for (let offset = 0; offset < texts.length; offset += 50) {
+        const response = await apiClient.post('/translate', {
+          texts: texts.slice(offset, offset + 50),
+          targetLang,
+          context: 'assistant conversation'
+        });
+        translations.push(...(response.data?.data?.translations ?? texts.slice(offset, offset + 50)));
+      }
+      if (runId !== translationRunRef.current || i18n.language !== targetLang) return;
+
+      setMessages((current) => current.map((message) => {
+        const snapshotIndex = snapshot.findIndex((item) => item.id === message.id);
+        const old = snapshot[snapshotIndex];
+        if (!old || message.text !== old.text) return message;
+        const textIndex = snapshot.slice(0, snapshotIndex).reduce((sum, item) => sum + 1 + item.sourceNames.length, 0);
+        return {
+          ...message,
+          text: translations[textIndex] || message.text,
+          sources: message.sources?.map((source, sourceIndex) => ({
+            ...source,
+            name: translations[textIndex + sourceIndex + 1] || source.name
+          }))
+        };
+      }));
+      if (inputIndex >= 0) {
+        setInput((current) => current === inputAtChange ? translations[inputIndex] || current : current);
+      }
+    };
+
+    void translateChunks().catch(() => {
+      // Keep the existing conversation readable if translation is unavailable.
+    });
+  }, [i18n.language, input, messages]);
 
   // When arriving from a scheme page, the conversation is scoped to it —
   // the backend anchors retrieval on this record ahead of a broader search.

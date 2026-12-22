@@ -5,7 +5,7 @@ import { MemoryRouter } from 'react-router-dom';
 import { AssistantPage } from './AssistantPage';
 import { AuthProvider } from '../auth/AuthContext';
 import { apiClient, clearAuthTokens } from '../api/client';
-import '../i18n/config';
+import i18n from '../i18n/config';
 
 class FakeAssistantSpeechRecognition {
   onend?: () => void;
@@ -16,9 +16,10 @@ class FakeAssistantSpeechRecognition {
 describe('AssistantPage Component Tests', () => {
   let queryClient: QueryClient;
 
-  beforeEach(() => {
+  beforeEach(async () => {
     vi.clearAllMocks();
     clearAuthTokens();
+    await i18n.changeLanguage('en');
     localStorage.removeItem('bharatassist_interaction_mode');
     queryClient = new QueryClient({
       defaultOptions: {
@@ -133,6 +134,40 @@ describe('AssistantPage Component Tests', () => {
       message: 'எனக்கு கல்வி பற்றிய ஸ்கீமின் விவரங்கள் வேண்டும்'
     }));
     expect(screen.queryByRole('link', { name: /Sign in/i })).toBeNull();
+  });
+
+  it('translates the current conversation in place when the selected language changes', async () => {
+    vi.spyOn(apiClient, 'post').mockImplementation(async (url: string, body: any) => {
+      if (url === '/assistant/message') {
+        return {
+          data: {
+            success: true,
+            data: {
+              conversationId: 'same-conversation',
+              message: { content: 'Here are the schemes.', sourceSchemeIds: [] },
+              sources: [], noMatch: false, intent: 'recommend'
+            }
+          }
+        } as any;
+      }
+      if (url === '/translate') {
+        return { data: { data: { translations: body.texts.map((text: string) => `ಕನ್ನಡ: ${text}`) } } } as any;
+      }
+      throw new Error(`Unexpected POST ${url}`);
+    });
+
+    renderComponent();
+    const input = screen.getByPlaceholderText(/Ask a question about any government scheme/i);
+    fireEvent.change(input, { target: { value: 'Show education schemes' } });
+    fireEvent.submit(input.closest('form')!);
+    await screen.findByText('Here are the schemes.');
+
+    await i18n.changeLanguage('kn');
+
+    expect(await screen.findByText('ಕನ್ನಡ: Show education schemes')).toBeDefined();
+    expect(screen.getByText('ಕನ್ನಡ: Here are the schemes.')).toBeDefined();
+    expect(screen.getAllByRole('listitem').length).toBe(2);
+    await i18n.changeLanguage('en');
   });
 
   it('sends question on opener click and displays grounded AI response with sources', async () => {
