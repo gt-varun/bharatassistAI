@@ -59,7 +59,8 @@ const TERMINOLOGY_DICTIONARY: Record<string, { term: string; definition: string 
 };
 
 /**
- * Validates whether a URL string is formatted properly as http/https.
+ * Accepts only HTTPS URLs on the recognised Indian government and education
+ * domain suffixes. External links are never presented as official portals.
  */
 function validateUrl(urlStr?: string | null): boolean {
   if (!urlStr || typeof urlStr !== 'string' || urlStr.trim() === '') {
@@ -67,7 +68,11 @@ function validateUrl(urlStr?: string | null): boolean {
   }
   try {
     const parsed = new URL(urlStr);
-    return parsed.protocol === 'http:' || parsed.protocol === 'https:';
+    if (parsed.protocol !== 'https:') return false;
+    const host = parsed.hostname.toLowerCase();
+    return ['gov.in', 'nic.in', 'org.in', 'edu.in', 'ac.in'].some(
+      (domain) => host === domain || host.endsWith(`.${domain}`)
+    );
   } catch {
     return false;
   }
@@ -122,10 +127,7 @@ export function generateApplicationGuidance(
   });
 
   // 2. Common Mistakes List
-  const commonMistakes =
-    scheme.commonMistakes && scheme.commonMistakes.length > 0
-      ? scheme.commonMistakes
-      : ['Name mismatch with Aadhaar card spelling', 'Submitting expired or unverified certificates'];
+  const commonMistakes = scheme.commonMistakes || [];
 
   // 3. Dynamic Glossary Extraction from Scheme Text
   const fullTextToScan = (
@@ -141,12 +143,6 @@ export function generateApplicationGuidance(
     if (fullTextToScan.includes(key)) {
       glossaryMap.set(termObj.term, termObj);
     }
-  }
-
-  // Fallback glossary terms if scan found no specific keywords
-  if (glossaryMap.size === 0) {
-    glossaryMap.set(TERMINOLOGY_DICTIONARY.aadhaar.term, TERMINOLOGY_DICTIONARY.aadhaar);
-    glossaryMap.set(TERMINOLOGY_DICTIONARY.taluk.term, TERMINOLOGY_DICTIONARY.taluk);
   }
 
   const glossary: GlossaryTerm[] = Array.from(glossaryMap.values());

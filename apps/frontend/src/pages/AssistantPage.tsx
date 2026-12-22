@@ -28,7 +28,7 @@ interface Message {
   /** A distinct empty-state — this must never read like a normal answer. */
   noMatch?: boolean;
   failed?: boolean;
-  recommendations?: Array<{ scheme: Scheme; matchPercent?: number; matchedCriteria?: string[]; missingCriteria?: string[] }>;
+  recommendations?: Array<{ scheme: Scheme; status?: 'eligible' | 'partially_eligible' | 'not_eligible'; matchPercent?: number; matchedCriteria?: string[]; missingCriteria?: string[] }>;
 }
 
 interface AssistantMessageResponse {
@@ -138,23 +138,21 @@ export const AssistantPage: React.FC = () => {
       const payload = res.data?.data;
       if (payload?.conversationId) setConversationId(payload.conversationId);
       let recommendations: Message['recommendations'];
-      if (payload?.intent === 'recommend' && isAuthenticated) {
-        const asksForGirls = /girls?|women|female|महिला|लड़क|பெண்கள்|మహిళ|ಹೆಣ್ಣು|സ്ത്രീ|સ્ત્રી|নারী|মেয়ে|ਲੜਕੀ|خواتین|لڑکی/i.test(trimmed);
-        const ranked = await apiClient.get('/recommendations', { params: { lang: i18n.language, limit: 5, forGender: asksForGirls ? 'female' : undefined } });
-        recommendations = ranked.data?.data?.recommendations ?? [];
-      }
-      if (payload?.intent === 'recommend' && !isAuthenticated && payload.sources?.length) {
-        // Discovery remains useful before signup. The backend only returns
-        // central schemes when a visitor has not provided a state.
-        const records = await Promise.allSettled(payload.sources.slice(0, 5).map(async (source) => {
-          const scheme = await apiClient.get(`/schemes/${encodeURIComponent(source.slug)}`, {
-            params: { lang: i18n.language }
+      if (payload?.intent === 'recommend') {
+        try {
+          const matches = await apiClient.get('/eligibility/matches', {
+            params: { q: trimmed, lang: i18n.language, limit: 30 }
           });
-          return scheme.data?.data as Scheme | undefined;
-        }));
-        recommendations = records.flatMap((result) =>
-          result.status === 'fulfilled' && result.value ? [{ scheme: result.value }] : []
-        );
+          recommendations = (matches.data?.data?.matches ?? []).map((item: any) => ({
+            ...item,
+            matchedCriteria: item.reasons,
+            missingCriteria: item.missingRequirements
+          }));
+        } catch {
+          // Keep the grounded assistant answer visible if the catalogue lookup
+          // is temporarily unavailable. A failed card fetch must not erase it.
+          recommendations = [];
+        }
       }
       const reply = payload?.message?.content || t('assistant.noAnswer');
       if (speakReply) say(payload?.noMatch ? t('assistant.noMatchBody') : reply);
@@ -291,9 +289,16 @@ export const AssistantPage: React.FC = () => {
                     </p>
                   ) : null}
                   {message.recommendations?.map((item) => (
-                    <SchemeRecord key={item.scheme.slug || item.scheme._id} scheme={item.scheme}
-                      matchPercent={item.matchPercent} matchReason={item.matchedCriteria?.join(', ')}
-                      missingCriteria={item.missingCriteria} />
+                    <div key={item.scheme.slug || item.scheme._id} className="rounded-lg border border-rule bg-surface p-3">
+                      {item.status && (
+                        <p className={cn('mb-2 text-[0.75rem] font-semibold', item.status === 'eligible' ? 'text-sanction' : item.status === 'not_eligible' ? 'text-seal' : 'text-ochre')}>
+                          {t(item.status === 'eligible' ? 'eligibility.ui.resultEligible' : item.status === 'not_eligible' ? 'eligibility.ui.resultNotEligible' : 'eligibility.ui.resultPartial')}
+                        </p>
+                      )}
+                      <SchemeRecord scheme={item.scheme}
+                        matchPercent={item.matchPercent} matchReason={item.matchedCriteria?.join(', ')}
+                        missingCriteria={item.missingCriteria} />
+                    </div>
                   ))}
                 </div>
               </li>

@@ -26,6 +26,8 @@ import { cn } from '../lib/utils';
 import { useLiveTranslation } from '../translation';
 import { MicButton } from '../voice/MicButton';
 import { matchSpokenChoice, parseSpokenNumber } from '../onboarding';
+import type { Scheme } from '@bharatassist/shared-types';
+import { isValidGovDomain } from '../lib/govAllowlist';
 
 export interface QuestionItem {
   id: string;
@@ -75,11 +77,14 @@ export const EligibilityCheckerPage: React.FC = () => {
 
   const { slugs } = useSavedSchemes();
   const { schemes: savedSchemes } = useSchemeRecords(slugs);
-
-  // Form State
   const [answers, setAnswers] = useState<Record<string, any>>({});
   const [currentStep, setCurrentStep] = useState<number>(0);
   const [evalResult, setEvalResult] = useState<EvaluateResponse | null>(null);
+  const { data: selectedScheme } = useQuery<Scheme>({
+    queryKey: ['scheme', slug],
+    queryFn: async () => (await apiClient.get(`/schemes/${encodeURIComponent(slug)}`, { params: { lang: i18n.language } })).data?.data,
+    enabled: Boolean(evalResult && slug)
+  });
 
   // Fetch Questions
   const {
@@ -307,6 +312,23 @@ export const EligibilityCheckerPage: React.FC = () => {
             </div>
           </div>
         </div>
+
+        <section className="mt-6 rounded-lg border border-rule bg-surface p-5" aria-label={t('schemeDetails.howToApply')}>
+          <h2 className="font-display text-[1rem] font-semibold text-ink">{t('schemeDetails.howToApply')}</h2>
+          <p className="mt-1 text-[0.875rem] leading-relaxed text-ink-2">{t('schemeDetails.walkthroughDesc')}</p>
+          <div className="mt-4 flex flex-wrap gap-3">
+            <Button asChild>
+              <Link to={`/schemes/${encodeURIComponent(slug)}?tab=apply`}>{t('schemeDetails.howToApply')}</Link>
+            </Button>
+            {selectedScheme?.officialPortalUrl && isValidGovDomain(selectedScheme.officialPortalUrl) && (
+              <Button variant="outline" asChild>
+                <a href={selectedScheme.officialPortalUrl} target="_blank" rel="noopener noreferrer">
+                  {t('schemeDetails.officialPortal')}
+                </a>
+              </Button>
+            )}
+          </div>
+        </section>
 
         {/* Breakdown Grid */}
         <div className="mt-8 grid gap-8 lg:grid-cols-2">

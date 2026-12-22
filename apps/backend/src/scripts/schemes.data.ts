@@ -99,13 +99,20 @@ const curatedSchemes = [
     benefitSummary: '₹6,000 per year in 3 equal instalments of ₹2,000.',
     eligibilityRules: {
       state: [],
-      ageMin: 18,
+      // PM-KISAN has no general minimum age or social-category condition.
+      // The State/UT verifies the landholding family and statutory exclusions.
+      ageMin: null,
       ageMax: null,
       incomeMax: null,
-      occupationCategory: ['farmer'],
+      occupationCategory: [],
       genderRestriction: null,
-      categoryRestriction: ['General', 'OBC', 'SC', 'ST', 'EWS'],
-      additionalConditions: [{ field: 'landOwnershipAcres', operator: 'gte', value: 0.1 }]
+      categoryRestriction: [],
+      additionalConditions: [
+        { field: 'landOwnershipAcres', operator: 'gte', value: 0.000001 },
+        { field: 'institutionalLandholder', operator: 'equals', value: false },
+        { field: 'incomeTaxPayer', operator: 'equals', value: false },
+        { field: 'governmentEmployeeOrPensioner', operator: 'equals', value: false }
+      ]
     },
     eligibilitySummaryPlain:
       'Any farmer family with cultivable land recorded in their name. Income-tax payers and government employees are not eligible.',
@@ -138,7 +145,7 @@ const curatedSchemes = [
       }
     },
     lastVerifiedAt: new Date('2026-07-15'),
-    sourceRef: 'PM-KISAN Operational Guidelines — pmkisan.gov.in',
+    sourceRef: 'https://pmkisan.gov.in/Documents/RevisedPM-KISANOperationalGuidelines%28English%29.pdf',
     extractionConfidence: 0.97
   },
   {
@@ -161,7 +168,7 @@ const curatedSchemes = [
       incomeMax: null,
       occupationCategory: ['farmer'],
       genderRestriction: null,
-      categoryRestriction: ['General', 'OBC', 'SC', 'ST', 'EWS'],
+      categoryRestriction: [],
       additionalConditions: [
         { field: 'growsNotifiedCrop', operator: 'equals', value: true }
       ]
@@ -193,8 +200,8 @@ const curatedSchemes = [
       'Not reporting crop loss within 72 hours of the event',
       'Insuring a crop other than the one actually sown'
     ],
-    deadline: new Date('2026-12-15'),
-    status: 'open',
+    deadline: null,
+    status: 'rolling',
     translations: {
       hi: {
         name: 'प्रधानमंत्री फसल बीमा योजना (PMFBY)',
@@ -206,7 +213,7 @@ const curatedSchemes = [
       }
     },
     lastVerifiedAt: new Date('2026-07-20'),
-    sourceRef: 'PMFBY Operational Guidelines — pmfby.gov.in',
+    sourceRef: 'https://pmfby.gov.in/pdf/Revised_Operational_Guidelines.pdf',
     extractionConfidence: 0.93
   },
   {
@@ -287,12 +294,14 @@ const curatedSchemes = [
     benefitSummary: '₹5,000 for the first living child; ₹6,000 more if the second child is a girl.',
     eligibilityRules: {
       state: [],
-      ageMin: 19,
-      ageMax: 50,
-      incomeMax: 800000,
+      // The official age window is 18 years 7 months to 55 at childbirth.
+      // Integer age fields are approximate, so this record remains review-only.
+      ageMin: 18,
+      ageMax: 55,
+      incomeMax: null,
       occupationCategory: [],
       genderRestriction: 'female',
-      categoryRestriction: ['General', 'OBC', 'SC', 'ST', 'EWS'],
+      categoryRestriction: [],
       additionalConditions: []
     },
     eligibilitySummaryPlain:
@@ -327,7 +336,7 @@ const curatedSchemes = [
       }
     },
     lastVerifiedAt: new Date('2026-07-10'),
-    sourceRef: 'PMMVY Scheme Implementation Guidelines — wcd.nic.in',
+    sourceRef: 'https://www.wcd.gov.in/offerings/pradhan-mantri-matru-vandana-yojana',
     extractionConfidence: 0.94
   },
   {
@@ -347,11 +356,14 @@ const curatedSchemes = [
       state: [],
       ageMin: 18,
       ageMax: null,
-      incomeMax: 200000,
+      incomeMax: null,
       occupationCategory: [],
       genderRestriction: 'female',
-      categoryRestriction: ['General', 'OBC', 'SC', 'ST', 'EWS'],
-      additionalConditions: []
+      categoryRestriction: [],
+      additionalConditions: [
+        { field: 'householdHasLpgConnection', operator: 'equals', value: false },
+        { field: 'poorHouseholdDeclaration', operator: 'equals', value: true }
+      ]
     },
     eligibilitySummaryPlain:
       'An adult woman from a poor household that does not already have an LPG connection in any family member’s name.',
@@ -391,7 +403,7 @@ const curatedSchemes = [
       }
     },
     lastVerifiedAt: new Date('2026-07-05'),
-    sourceRef: 'PMUY Guidelines — pmuy.gov.in',
+    sourceRef: 'https://pmuy.gov.in/ujjwala2.html',
     extractionConfidence: 0.9
   },
   {
@@ -2037,7 +2049,11 @@ export const realSchemes = [
   ...curatedSchemes.map((scheme) => ({
     ...scheme,
     ...(scheme.slug === 'pm-awas-yojana-gramin' ? reviewedPMAYG : {}),
-    dataReviewStatus: 'verified' as const
+    // A curated description alone is not enough to activate an eligibility
+    // result. Only records with current primary-source review are enabled.
+    dataReviewStatus: ['pm-kisan-samman-nidhi', 'pm-ujjwala-yojana'].includes(scheme.slug)
+      ? 'verified' as const
+      : 'needs_review' as const
   })),
   ...mySchemeSupplement.map((scheme) => ({
     ...scheme,

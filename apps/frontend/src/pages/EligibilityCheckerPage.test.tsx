@@ -107,7 +107,7 @@ describe('EligibilityCheckerPage Component Tests', () => {
       });
 
       // Click Next Question
-      const nextBtn = screen.getByRole('button', { name: /Next Question/i });
+      const nextBtn = screen.getByRole('button', { name: /^Next$/i });
       fireEvent.click(nextBtn);
 
       // Now on Question 2
@@ -128,14 +128,14 @@ describe('EligibilityCheckerPage Component Tests', () => {
       });
 
       // Navigate forward again
-      fireEvent.click(screen.getByRole('button', { name: /Next Question/i }));
+      fireEvent.click(screen.getByRole('button', { name: /^Next$/i }));
 
       await waitFor(() => {
         expect(screen.getByText(/Question 2 of 2/i)).toBeDefined();
       });
 
       // Submit final evaluation
-      const checkBtn = screen.getByRole('button', { name: /Check Eligibility/i });
+      const checkBtn = screen.getByRole('button', { name: /Check my eligibility/i });
       fireEvent.click(checkBtn);
 
       await waitFor(() => {
@@ -179,10 +179,10 @@ describe('EligibilityCheckerPage Component Tests', () => {
         expect(screen.getByText('Karnataka Vidyasiri Scholarship')).toBeDefined();
       });
 
-      fireEvent.click(screen.getByRole('button', { name: /Check Eligibility/i }));
+      fireEvent.click(screen.getByRole('button', { name: /Check my eligibility/i }));
 
       await waitFor(() => {
-        expect(screen.getByText(/You partially meet requirements/i)).toBeDefined();
+        expect(screen.getByText(/You may be eligible/i)).toBeDefined();
         expect(screen.getByText(/Income documentation required/i)).toBeDefined();
       });
     });
@@ -225,7 +225,7 @@ describe('EligibilityCheckerPage Component Tests', () => {
         expect(screen.getByText('Karnataka Vidyasiri Scholarship')).toBeDefined();
       });
 
-      fireEvent.click(screen.getByRole('button', { name: /Check Eligibility/i }));
+      fireEvent.click(screen.getByRole('button', { name: /Check my eligibility/i }));
 
       await waitFor(() => {
         expect(screen.getByText(/You do not currently qualify/i)).toBeDefined();

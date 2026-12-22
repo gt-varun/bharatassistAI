@@ -119,14 +119,13 @@ describe('applicationGuidanceGenerator', () => {
       ]);
     });
 
-    it('falls back to default common mistakes when scheme list is empty', () => {
+    it('does not invent scheme-specific mistakes when the source has none', () => {
       const schemeWithoutMistakes: Scheme = {
         ...sampleScheme,
         commonMistakes: []
       };
       const result = generateApplicationGuidance(schemeWithoutMistakes);
-      expect(result.commonMistakes.length).toBeGreaterThan(0);
-      expect(result.commonMistakes[0]).toContain('Aadhaar');
+      expect(result.commonMistakes).toEqual([]);
     });
   });
 
@@ -142,7 +141,7 @@ describe('applicationGuidanceGenerator', () => {
       expect(terms).toContain('Direct Benefit Transfer (DBT)');
     });
 
-    it('falls back to default essential glossary terms if no keywords are matched across text', () => {
+    it('does not add unrelated glossary terms when none appear in the source', () => {
       const schemeWithNoKeywords: Scheme = {
         ...sampleScheme,
         applicationFields: [{ fieldName: 'Registration Number', instructions: 'Enter roll number', mandatory: false }],
@@ -150,9 +149,7 @@ describe('applicationGuidanceGenerator', () => {
         requiredDocuments: [{ label: 'Marks Card', howToObtain: 'From university website', mandatory: true }]
       };
       const result = generateApplicationGuidance(schemeWithNoKeywords);
-      expect(result.glossary).toHaveLength(2);
-      expect(result.glossary.some((g) => g.term === 'Aadhaar Seeding')).toBe(true);
-      expect(result.glossary.some((g) => g.term === 'Taluk / Tehsildar Office')).toBe(true);
+      expect(result.glossary).toEqual([]);
     });
   });
 
@@ -174,6 +171,13 @@ describe('applicationGuidanceGenerator', () => {
       expect(result.portalValid).toBe(false);
       expect(result.readyToApply).toBe(false);
       expect(result.notes).toContain('Official application portal URL is currently unverified');
+    });
+
+    it('rejects a syntactically valid link outside an approved government domain', () => {
+      const schemeExternalUrl: Scheme = { ...sampleScheme, officialPortalUrl: 'https://example.com/apply' };
+      const result = generateApplicationGuidance(schemeExternalUrl);
+      expect(result.portalValid).toBe(false);
+      expect(result.readyToApply).toBe(false);
     });
 
     it('rejects an empty portal URL string', () => {

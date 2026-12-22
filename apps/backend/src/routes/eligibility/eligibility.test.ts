@@ -73,6 +73,7 @@ const { mockScheme, mockAlternativeScheme } = vi.hoisted(() => {
 
 // Mock retrieval service
 vi.mock('../../services/ai/retrievalService.js', () => ({
+  localiseScheme: vi.fn((scheme: any) => scheme),
   getSchemeBySlugOrId: vi.fn().mockImplementation(async (idOrSlug: string) => {
     if (idOrSlug === 'karnataka-vidyasiri-scholarship' || idOrSlug === '665f1a2b3c4d5e6f7a8b9001') {
       return mockScheme;
@@ -86,6 +87,12 @@ vi.mock('../../services/ai/retrievalService.js', () => ({
     schemes: [mockAlternativeScheme],
     pagination: { total: 1, page: 1, limit: 10, totalPages: 1 }
   })
+}));
+
+vi.mock('../../models/Scheme.js', () => ({
+  SchemeModel: {
+    find: vi.fn(() => ({ lean: vi.fn().mockResolvedValue([mockScheme, mockAlternativeScheme]) }))
+  }
 }));
 
 // Mock Models
@@ -122,6 +129,19 @@ describe('Eligibility API Integration Tests', () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+  });
+
+  describe('GET /api/eligibility/matches', () => {
+    it('returns verified catalogue matches with deterministic profile eligibility', async () => {
+      const response = await request(app)
+        .get('/api/eligibility/matches?q=education%20schemes%20I%20am%20eligible%20for');
+
+      expect(response.status).toBe(200);
+      expect(response.body.data.category).toBe('education');
+      expect(response.body.data.matches).toEqual(expect.arrayContaining([
+        expect.objectContaining({ status: 'partially_eligible', scheme: expect.objectContaining({ slug: 'karnataka-vidyasiri-scholarship' }) })
+      ]));
+    });
   });
 
   describe('GET /api/eligibility/:schemeId/questions', () => {

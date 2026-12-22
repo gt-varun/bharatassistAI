@@ -5,6 +5,8 @@ describe('classifyIntent', () => {
   it('classifies a scheme-discovery question as recommend', () => {
     expect(classifyIntent('Which schemes am I eligible for as a farmer in Karnataka?')).toBe('recommend');
     expect(classifyIntent('What schemes exist for women starting a business?')).toBe('recommend');
+    expect(classifyIntent('What are all the education schemes that I am eligible for?')).toBe('recommend');
+    expect(classifyIntent('Display all educational schemes')).toBe('recommend');
   });
 
   it('classifies a term/definition question as explain', () => {
@@ -48,6 +50,7 @@ describe('classifyIntent', () => {
 
   it('recognises scheme requests in the supported Indian scripts', () => {
     expect(classifyIntent('ನನಗೆ ಯಾವ ಯೋಜನೆಗಳು ಸಿಗಬಹುದು?')).toBe('recommend');
+    expect(classifyIntent('ನನಗೆ ಎಜುಕೇಶನ್ ಬಗ್ಗೆ ಸ್ಕೀಮ್ಸ್ ಬೇಕು')).toBe('recommend');
     expect(classifyIntent('मला शिष्यवृत्ती योजना सांगा')).toBe('recommend');
   });
 });

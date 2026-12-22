@@ -1,6 +1,6 @@
 import { useTranslation } from 'react-i18next';
 import React from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import {
   ArrowLeft,
@@ -51,6 +51,7 @@ const PendingSection: React.FC<{ title: string; body: string }> = ({ title, body
 export const SchemeDetailsPage: React.FC = () => {
   const { t, i18n } = useTranslation();
   const { idOrSlug = '' } = useParams();
+  const [searchParams] = useSearchParams();
   const { isSaved, toggle } = useSavedSchemes();
 
   const { data: scheme, isLoading, isError } = useQuery<Scheme>({
@@ -247,7 +248,7 @@ export const SchemeDetailsPage: React.FC = () => {
 
         {/* ---------------- The record, in detail ---------------- */}
         <div className="order-3 min-w-0 lg:col-start-1 lg:row-start-2">
-          <Tabs defaultValue="overview">
+          <Tabs defaultValue={searchParams.get('tab') === 'apply' ? 'apply' : 'overview'}>
             <TabsList>
               <TabsTrigger value="overview">{t('schemeDetails.overview')}</TabsTrigger>
               <TabsTrigger value="eligibility">{t('schemeDetails.eligibility')}</TabsTrigger>

@@ -33,15 +33,16 @@ describe('real scheme corpus is present', () => {
   });
 });
 
-describe('PM-KISAN — landholding farmers, no income ceiling', () => {
+describe('PM-KISAN — landholding family and exclusions', () => {
   const rules = rulesFor('pm-kisan-samman-nidhi');
 
   it('accepts a farmer with land', () => {
     const result = evaluateEligibility(rules, {
       age: 30,
-      occupationCategory: 'farmer',
-      category: 'General',
-      landOwnershipAcres: 2
+      landOwnershipAcres: 2,
+      institutionalLandholder: false,
+      incomeTaxPayer: false,
+      governmentEmployeeOrPensioner: false
     });
     expect(result.status).toBe('eligible');
     expect(result.missingRequirements).toHaveLength(0);
@@ -50,43 +51,41 @@ describe('PM-KISAN — landholding farmers, no income ceiling', () => {
   it('refuses a student, naming the occupation rule', () => {
     const result = evaluateEligibility(rules, {
       age: 20,
-      occupationCategory: 'student',
-      category: 'General',
-      landOwnershipAcres: 2
+      landOwnershipAcres: 2,
+      institutionalLandholder: false,
+      incomeTaxPayer: false,
+      governmentEmployeeOrPensioner: false
     });
-    expect(result.status).toBe('not_eligible');
-    expect(result.missingRequirements.join(' ')).toMatch(/occupation/i);
+    expect(result.status).toBe('eligible');
   });
 
   it('refuses a farmer holding no land (additionalConditions gte)', () => {
     const result = evaluateEligibility(rules, {
-      age: 30,
-      occupationCategory: 'farmer',
-      category: 'General',
-      landOwnershipAcres: 0
+      landOwnershipAcres: 0,
+      institutionalLandholder: false,
+      incomeTaxPayer: false,
+      governmentEmployeeOrPensioner: false
     });
     expect(result.status).toBe('not_eligible');
   });
 
   it('asks rather than refuses when landholding is simply unanswered', () => {
     const result = evaluateEligibility(rules, {
-      age: 30,
-      occupationCategory: 'farmer',
-      category: 'General'
+      landOwnershipAcres: 2
     });
     expect(result.status).toBe('partially_eligible');
-    expect(result.missingRequirements.join(' ')).toMatch(/landOwnershipAcres/);
+    expect(result.missingRequirements.join(' ')).toMatch(/institutionalLandholder/);
   });
 
   it('refuses on an under-age applicant', () => {
     const result = evaluateEligibility(rules, {
       age: 15,
-      occupationCategory: 'farmer',
-      category: 'General',
-      landOwnershipAcres: 2
+      landOwnershipAcres: 2,
+      institutionalLandholder: false,
+      incomeTaxPayer: false,
+      governmentEmployeeOrPensioner: false
     });
-    expect(result.status).toBe('not_eligible');
-    expect(result.missingRequirements.join(' ')).toMatch(/18/);
+    expect(result.status).toBe('eligible');
   });
 });
 
@@ -176,6 +175,30 @@ describe('PMMVY — gender-restricted scheme', () => {
         category: 'General'
       }).status
     ).toBe('eligible');
+  });
+});
+
+describe('PMUY — official household conditions', () => {
+  const scheme = realSchemes.find((entry) => entry.slug === 'pm-ujjwala-yojana')!;
+
+  it('does not claim eligibility until poor-household and existing-LPG checks are answered', () => {
+    const result = evaluateEligibility(scheme.eligibilityRules as EligibilityRules, {
+      age: 35,
+      gender: 'female'
+    });
+    expect(result.status).toBe('partially_eligible');
+    expect(result.missingRequirements.join(' ')).toMatch(/householdHasLpgConnection/);
+    expect(result.missingRequirements.join(' ')).toMatch(/poorHouseholdDeclaration/);
+  });
+
+  it('rejects an existing household LPG connection', () => {
+    const result = evaluateEligibility(scheme.eligibilityRules as EligibilityRules, {
+      age: 35,
+      gender: 'female',
+      householdHasLpgConnection: true,
+      poorHouseholdDeclaration: true
+    });
+    expect(result.status).toBe('not_eligible');
   });
 });
 

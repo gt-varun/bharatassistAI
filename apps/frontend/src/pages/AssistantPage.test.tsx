@@ -136,7 +136,7 @@ describe('AssistantPage Component Tests', () => {
       }
     } as any);
     const get = vi.spyOn(apiClient, 'get').mockResolvedValueOnce({
-      data: { success: true, data: scheme }
+      data: { success: true, data: { matches: [{ scheme, status: 'partially_eligible', missingRequirements: ['Age is required'] }] } }
     } as any);
 
     renderComponent(['/assistant']);
@@ -145,7 +145,21 @@ describe('AssistantPage Component Tests', () => {
     fireEvent.submit(textarea.closest('form')!);
 
     expect((await screen.findAllByRole('link', { name: 'Girl Student Scholarship' })).length).toBeGreaterThan(1);
-    expect(get).toHaveBeenCalledWith('/schemes/girl-student-scholarship', { params: { lang: 'en' } });
+    expect(get).toHaveBeenCalledWith('/eligibility/matches', {
+      params: { q: 'What schemes are suitable for girls?', lang: 'en', limit: 30 }
+    });
+  });
+
+  it('keeps the assistant answer when the scheme match request fails', async () => {
+    vi.spyOn(apiClient, 'post').mockResolvedValueOnce({
+      data: { success: true, data: { conversationId: null, message: { content: 'I found education schemes.', sourceSchemeIds: [] }, sources: [], noMatch: false, intent: 'recommend' } }
+    } as any);
+    vi.spyOn(apiClient, 'get').mockRejectedValueOnce(new Error('catalogue unavailable'));
+    renderComponent(['/assistant']);
+    const textarea = screen.getByPlaceholderText(/Ask a question about any government scheme/i);
+    fireEvent.change(textarea, { target: { value: 'Show education schemes' } });
+    fireEvent.submit(textarea.closest('form')!);
+    expect(await screen.findByText('I found education schemes.')).toBeDefined();
   });
 
   it('renders scoped scheme notification banner when scheme param is provided', async () => {

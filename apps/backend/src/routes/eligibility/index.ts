@@ -11,8 +11,50 @@ import {
   findAlternativeSchemes,
   AlternativeSchemeRecommendation
 } from '../../services/eligibility/alternativeSchemeFinder.js';
+import { SchemeModel } from '../../models/Scheme.js';
+import { localiseScheme } from '../../services/ai/retrievalService.js';
 
 const router = Router();
+
+/** Fetch and deterministically assess real schemes for assistant discovery. */
+router.get('/matches', optionalAuth, async (req: AuthRequest, res: Response, next: NextFunction) => {
+  try {
+    const query = String(req.query.q ?? '').trim();
+    const lang = String(req.query.lang ?? req.user?.preferredLanguage ?? 'en').split('-')[0];
+    const limit = Math.min(50, Math.max(1, Number(req.query.limit) || 30));
+    const education = /education|educational|school|college|student|scholarship|study|ಶಿಕ್ಷಣ|ಎಜುಕೇಶನ್|ಸ್ಕೀಮ್|ವಿದ್ಯಾರ್ಥಿ|ವಿದ್ಯಾರ್ಥಿವೇತನ|கல்வி|மாணவர்|విద్య|విద్యార్థి|పథక|शिक्षा|छात्र|छात्रवृत्ति|योजन|تعلیم|تعلیمی|വിദ്യാഭ്യാസ|വിദ്യാർത്ഥി|പദ്ധതി|શિક્ષણ|વિદ્યાર્થી|યોજના|শিক্ষা|ছাত্র|প্রকল্প|ਸਿੱਖਿਆ|ਵਿਦਿਆਰਥੀ|ਸਕੀਮ/i.test(query);
+    const agriculture = /farmer|farming|agriculture|ಕೃಷಿ|ರೈತ|விவசாய|రైతు|వ్యవసాయ|किसान|खेती|कृषि|کسان|زراعت|കർഷകൻ|കൃഷി|ખેડૂત|ખેતી|কৃষক|কৃষি|ਕਿਸਾਨ|ਖੇਤੀ/i.test(query);
+    const women = /women|woman|girl|ಮಹಿಳೆ|பெண்கள்|మహిళ|महिला|عورت|സ്ത്രീ|મહિલા|নারী|ਔਰਤ/i.test(query);
+    const category = education ? 'education' : agriculture ? 'farmer' : women ? 'women' : null;
+    const asksForEligibility = /eligible|eligibility|qualify|ಅರ್ಹ|தகுதி|అర్హ|पात्र|योग्य|اہل|യോഗ്യത|પાત્ર|যোগ্য|ਯੋਗ/i.test(query);
+    const profile = req.user?.userId
+      ? await CitizenProfileModel.findOne({ userId: req.user.userId }).lean()
+      : null;
+    const records = await SchemeModel.find({ status: { $ne: 'closed' }, dataReviewStatus: 'verified' }).lean();
+    const matches = records
+      .map((scheme: any) => {
+        const text = [scheme.name, scheme.shortDescription, scheme.fullDescription, scheme.eligibilitySummaryPlain, ...(scheme.targetSegments ?? [])].join(' ');
+        const relevant = !category || (category === 'education'
+          ? /student|education|school|college|scholar|ಶಿಕ್ಷಣ|ವಿದ್ಯಾರ್ಥ|கல்வி|విద్య|शिक्षा|छात्र|تعلیم|വിദ്യാഭ്യാസ|શિક્ષણ|শিক্ষা|ਸਿੱਖਿਆ/i.test(text)
+          : category === 'farmer'
+            ? /farmer|agri|ಕೃಷಿ|ರೈತ|விவசாய|వ్యవసాయ|किसान|खेती|زراعت|കൃഷി|ખેતી|কৃষি|ਖੇਤੀ/i.test(text)
+            : /women|girl|female|ಮಹಿಳ|பெண|మహిళ|महिला|عورت|സ്ത്രീ|મહિલા|নারী|ਔਰਤ/i.test(text));
+        const result = evaluateEligibility(scheme.eligibilityRules, profile ? { ...profile, state: profile.currentState ?? profile.state } : {});
+        return { scheme, result, relevant };
+      })
+      .filter(({ relevant, result }: any) => relevant && (!asksForEligibility || result.status !== 'not_eligible'))
+      .sort((a: any, b: any) => {
+        const rank = (status: string) => status === 'eligible' ? 0 : status === 'partially_eligible' ? 1 : 2;
+        return rank(a.result.status) - rank(b.result.status) || String(a.scheme.name).localeCompare(String(b.scheme.name));
+      })
+      .slice(0, limit)
+      .map(({ scheme, result }: any) => ({ scheme: localiseScheme(scheme, lang), status: result.status, reasons: result.reasons, missingRequirements: result.missingRequirements }));
+
+    return sendSuccess(res, { matches, category, profileAvailable: Boolean(profile) });
+  } catch (error) {
+    return next(error);
+  }
+});
 
 /**
  * GET /api/eligibility/:schemeId/questions
