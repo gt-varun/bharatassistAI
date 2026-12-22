@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import {
+import i18n, {
   ALL_LANGUAGES,
   getAvailableLanguages,
   isLanguageComplete,
@@ -83,6 +83,15 @@ describe('locale coverage', () => {
   it('scores an unknown language at zero rather than throwing', () => {
     expect(languageCoverage('xx')).toBe(0);
     expect(isLanguageComplete('xx')).toBe(false);
+  });
+
+  it('never exposes translation placeholders in the no-match assistant response', () => {
+    for (const lang of ALL_LANGUAGES) {
+      const bundle = i18n.getResourceBundle(lang.code, 'translation');
+      const value = bundle.assistant?.noMatchBody;
+      expect(value, `${lang.code} no-match response is missing`).toBeTruthy();
+      expect(value, `${lang.code} no-match response contains an internal marker`).not.toMatch(/__BA_PH_\d+__|^\s*\[(?:assistant|ಸಹಾಯಕ|सहायक|உதவி|உதவியாளர்|సహాయకుడు|અસિસ્ટન્ટ)/i);
+    }
   });
 });
 

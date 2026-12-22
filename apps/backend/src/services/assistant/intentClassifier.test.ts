@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { classifyIntent, intentFraming } from './intentClassifier.js';
+import { classifyIntent, intentFraming, isEducationRequest } from './intentClassifier.js';
 
 describe('classifyIntent', () => {
   it('classifies a scheme-discovery question as recommend', () => {
@@ -52,6 +52,14 @@ describe('classifyIntent', () => {
     expect(classifyIntent('ನನಗೆ ಯಾವ ಯೋಜನೆಗಳು ಸಿಗಬಹುದು?')).toBe('recommend');
     expect(classifyIntent('ನನಗೆ ಎಜುಕೇಶನ್ ಬಗ್ಗೆ ಸ್ಕೀಮ್ಸ್ ಬೇಕು')).toBe('recommend');
     expect(classifyIntent('मला शिष्यवृत्ती योजना सांगा')).toBe('recommend');
+    expect(classifyIntent('எனக்கு கல்வி பற்றிய ஸ்கீமின் விவரங்கள் வேண்டும்')).toBe('recommend');
+  });
+
+  it('recognises education category requests in supported scripts and mixed-language speech', () => {
+    expect(isEducationRequest('எனக்கு கல்வி பற்றிய ஸ்கீமின் விவரங்கள் வேண்டும்')).toBe(true);
+    expect(isEducationRequest('ನನಗೆ ಎಜುಕೇಶನ್ ಬಗ್ಗೆ ಸ್ಕೀಮ್ಸ್ ಬೇಕು')).toBe(true);
+    expect(isEducationRequest('मुझे पढ़ाई की योजनाएँ बताइए')).toBe(true);
+    expect(isEducationRequest('எனக்கு விவசாய திட்டங்கள் வேண்டும்')).toBe(false);
   });
 });
 

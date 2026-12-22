@@ -6,7 +6,7 @@ import { rankSchemes } from '../recommendations/scoringService.js';
 import { searchSchemes, getSchemeBySlugOrId } from '../ai/retrievalService.js';
 import { callAI, buildCacheKey } from '../ai/aiGateway.js';
 import { ASSISTANT_PROMPT_VERSION } from '../ai/prompts.js';
-import { classifyIntent, intentFraming, type AssistantIntent } from './intentClassifier.js';
+import { classifyIntent, intentFraming, isEducationRequest, type AssistantIntent } from './intentClassifier.js';
 import { logger } from '../../utils/logger.js';
 
 /**
@@ -248,6 +248,19 @@ export async function handleAssistantMessage(
     schemes.forEach(pushUnique);
   } catch (err) {
     logger.error({ err }, 'Assistant retrieval failed; continuing with any scoped scheme only.');
+  }
+
+  // Catalogue descriptions are primarily stored in English. A multilingual
+  // education query may classify correctly while producing no text/embedding
+  // overlap, so fall back to the catalogue's student segment in that case.
+  // This remains grounded in stored scheme records and never fabricates a match.
+  if (intent === 'recommend' && collected.length === 0 && isEducationRequest(message)) {
+    try {
+      const { schemes } = await searchSchemes({ segment: 'student', limit: MAX_CONTEXT_SCHEMES });
+      schemes.forEach(pushUnique);
+    } catch (err) {
+      logger.warn({ err }, 'Education category fallback retrieval failed');
+    }
   }
 
   const contextSchemes = collected.slice(0, MAX_CONTEXT_SCHEMES);

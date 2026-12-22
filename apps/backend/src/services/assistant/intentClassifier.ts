@@ -101,6 +101,11 @@ export function classifyIntent(message: string): AssistantIntent {
   return 'general';
 }
 
+/** Recognises education intent even when the user mixes English loanwords with an Indian language. */
+export function isEducationRequest(message: string): boolean {
+  return /education|educational|school|college|scholarship|student|study|tuition|கல்வி|படிப்பு|உதவித்தொகை|மாணவர்|ಶಿಕ್ಷಣ|ವಿದ್ಯಾರ್ಥಿವೇತನ|ವಿದ್ಯಾರ್ಥಿ|ಎಜುಕೇಶನ್|शिक्षा|पढ़ाई|छात्रवृत्ति|छात्र|विद्यार्थी|విద్య|చదువు|స్కాలర్.?షిప్|വിദ്യാഭ്യാസം|പഠനം|സ്കോളർഷിപ്പ്|शिक्षण|शिष्यवृत्ती|વિદ્યા|શિક્ષણ|স্কলারশিপ|শিক্ষা|ਪੜ੍ਹਾਈ|وَظِيفَہ|تعلیم/i.test(message);
+}
+
 /** Short, human-readable framing injected into the system prompt per intent. */
 export function intentFraming(intent: AssistantIntent): string {
   switch (intent) {
