@@ -35,22 +35,22 @@ describe('OnboardingChoicePage Component Tests', () => {
     );
   };
 
-  it('renders both speak-to-register and manual setup cards', async () => {
+  it('renders profile setup and manual setup cards', async () => {
     renderComponent();
 
     await waitFor(() => {
-      expect(screen.getByText(/Register by speaking/i)).toBeDefined();
+      expect(screen.getByRole('heading', { name: 'Set up your profile' })).toBeDefined();
       expect(screen.getByText(/Manual setup/i)).toBeDefined();
     });
 
-    expect(screen.getByRole('link', { name: /Register by speaking/i }).getAttribute('href')).toBe('/welcome/ai');
+    expect(screen.getByRole('link', { name: /Set up your profile/i }).getAttribute('href')).toBe('/welcome/ai');
     expect(screen.getByRole('link', { name: /Manual setup/i }).getAttribute('href')).toBe('/welcome/manual');
   });
 
   it('renders skip for now button and marks onboarding skipped when clicked', async () => {
     renderComponent();
 
-    const skipButton = await screen.findByRole('button', { name: /Fill this in later/i });
+    const skipButton = await screen.findByRole('button', { name: /Continue with state only/i });
     expect(skipButton).toBeDefined();
 
     fireEvent.click(skipButton);

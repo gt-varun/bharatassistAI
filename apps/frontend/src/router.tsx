@@ -1,10 +1,10 @@
 import { Suspense } from 'react';
 import { useTranslation } from 'react-i18next';
-import { createBrowserRouter, Outlet } from 'react-router-dom';
+import { createBrowserRouter, Navigate, Outlet, useLocation } from 'react-router-dom';
 import { AppShell } from './components/layout/AppShell';
 import { RequireAuth } from './auth/RequireAuth';
 import { lazyWithRetry } from './lib/lazyWithRetry';
-import { OnboardingGate, OnboardingChoicePage } from './onboarding';
+import { OnboardingGate } from './onboarding';
 
 // Public entry points and onboarding stay outside the shell, so each gets
 // its own Suspense boundary rather than sharing AppShell's.
@@ -63,6 +63,12 @@ function RouteFallback() {
   );
 }
 
+/** First-time citizens enter the language-first accessible onboarding flow. */
+function VoiceFirstWelcomeRedirect() {
+  const location = useLocation();
+  return <Navigate to="/welcome/ai" replace state={location.state} />;
+}
+
 export const router = createBrowserRouter([
   // Public surfaces carry their own header and footer.
   {
@@ -84,15 +90,14 @@ export const router = createBrowserRouter([
 
   /*
    * The questions asked on first arrival. Signed in, but deliberately
-   * outside both the shell and the onboarding gate: it needs the whole
-   * screen for one large question at a time, and a gate that guarded its
-   * own destination would redirect for ever.
+   * outside the shell and onboarding gate so the accessible flow gets the
+   * whole screen and the gate cannot redirect for ever.
    */
   {
     path: '/welcome',
     element: (
       <RequireAuth>
-        <OnboardingChoicePage />
+        <VoiceFirstWelcomeRedirect />
       </RequireAuth>
     )
   },
