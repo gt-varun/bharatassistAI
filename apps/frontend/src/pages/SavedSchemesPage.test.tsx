@@ -106,7 +106,7 @@ describe('SavedSchemesPage Component Tests', () => {
     expect(screen.getByRole('button', { name: /^All/i })).toBeDefined();
     expect(screen.getByRole('button', { name: /^Applied/i })).toBeDefined();
 
-    // Check deadline warning
-    expect(screen.getByText(/Deadline approaching/i)).toBeDefined();
+    // A near deadline uses the same date and countdown shown to citizens.
+    expect(screen.getByText(/days left — closes/i)).toBeDefined();
   });
 });

@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
@@ -25,72 +25,16 @@ import { ALL_LANGUAGES } from '../i18n/config';
 import { formatDate } from '../lib/format';
 import { AccessModePrompt } from '../components/access/AccessModePrompt';
 
-/**
- * Real phrasings citizens use — the placeholder teaches the search. These are
- * keys, not sentences: an example query that stays in English teaches nothing
- * to someone reading the page in Tamil.
- */
-const EXAMPLE_QUERY_KEYS = [
-  'landing.example1',
-  'landing.example2',
-  'landing.example3',
-  'landing.example4',
-  'landing.example5'
-];
-
 /** The journey is a real sequence, so it is numbered. */
 const STEP_KEYS = ['step1', 'step2', 'step3', 'step4'];
 
 const FAQ_KEYS = ['faq1', 'faq2', 'faq3', 'faq4', 'faq5', 'faq6'];
-
-function useTypedPlaceholder(phrases: string[]) {
-  const [text, setText] = useState('');
-  const indexRef = useRef(0);
-  const charRef = useRef(0);
-  const deletingRef = useRef(false);
-
-  useEffect(() => {
-    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-      setText(phrases[0]);
-      return;
-    }
-
-    let timer: number;
-    const tick = () => {
-      const phrase = phrases[indexRef.current];
-      if (!deletingRef.current) {
-        charRef.current += 1;
-        setText(phrase.slice(0, charRef.current));
-        if (charRef.current === phrase.length) {
-          deletingRef.current = true;
-          timer = window.setTimeout(tick, 2200);
-          return;
-        }
-      } else {
-        charRef.current -= 1;
-        setText(phrase.slice(0, charRef.current));
-        if (charRef.current === 0) {
-          deletingRef.current = false;
-          indexRef.current = (indexRef.current + 1) % phrases.length;
-        }
-      }
-      timer = window.setTimeout(tick, deletingRef.current ? 22 : 46);
-    };
-
-    timer = window.setTimeout(tick, 600);
-    return () => window.clearTimeout(timer);
-  }, [phrases]);
-
-  return text;
-}
 
 export const LandingPage: React.FC = () => {
   const { t, i18n } = useTranslation();
   const navigate = useNavigate();
   const [query, setQuery] = useState('');
   const [quickMatchOpen, setQuickMatchOpen] = useState(false);
-  const [focused, setFocused] = useState(false);
-  const typed = useTypedPlaceholder(EXAMPLE_QUERY_KEYS.map((k) => t(k)));
 
   const { data: recent, isLoading: recentLoading } = useQuery<Scheme[]>({
     queryKey: ['landing-recent'],
@@ -151,52 +95,41 @@ export const LandingPage: React.FC = () => {
         <section className="relative overflow-hidden">
           <div aria-hidden className="paper-grid paper-fade absolute inset-0 -z-10" />
 
-          <div className="mx-auto grid w-full max-w-6xl grid-cols-[minmax(0,1fr)] gap-12 px-4 pb-16 pt-16 sm:px-6 sm:pt-20 lg:grid-cols-[minmax(0,1fr)_minmax(0,17rem)] lg:items-end lg:px-8">
-            <div className="stagger max-w-3xl">
+          <div className="mx-auto grid w-full max-w-6xl grid-cols-1 items-center gap-8 px-4 pb-12 pt-9 sm:gap-10 sm:px-6 sm:pb-16 sm:pt-14 lg:grid-cols-[minmax(0,1.1fr)_minmax(18rem,0.9fr)] lg:gap-12 lg:px-8 lg:py-16">
+            <div className="stagger min-w-0 max-w-3xl">
               <p className="register-strong flex flex-wrap items-center gap-x-2 gap-y-1">
                 <span className="inline-block h-1.5 w-1.5 rounded-full bg-sanction" />
                 {t('landing.eyebrow')}
               </p>
 
-              <h1 className="mt-5 text-balance font-display text-[2.25rem] font-semibold leading-[1.08] tracking-[-0.03em] text-ink sm:text-[3.25rem]">
+              <h1 className="mt-4 text-balance font-display text-[2rem] font-semibold leading-[1.1] tracking-[-0.03em] text-ink sm:mt-5 sm:text-[3.25rem]">
                 {t('landing.titleLine1')}
                 <br />
                 <span className="text-sanction">{t('landing.titleLine2')}</span>
               </h1>
 
-              <p className="mt-5 max-w-xl text-pretty text-[1.0625rem] leading-relaxed text-ink-2">
+              <p className="mt-4 max-w-xl text-pretty text-base leading-relaxed text-ink-2 sm:mt-5 sm:text-[1.0625rem]">
                 {t('landing.desc')}
               </p>
 
               {/* The hero object: one field, plain language. */}
-              <form onSubmit={runSearch} className="mt-8" role="search">
+              <form onSubmit={runSearch} className="mt-6 sm:mt-8" role="search">
                 <label htmlFor="hero-search" className="sr-only">
                   {t('landing.searchLabel')}
                 </label>
-                <div className="flex flex-col gap-2 rounded-lg border border-rule-strong bg-surface p-2 shadow-card transition-[border-color,box-shadow] focus-within:border-sanction focus-within:shadow-focus sm:flex-row sm:items-center">
+                <div className="flex min-w-0 flex-col gap-2 rounded-xl border border-rule-strong bg-surface p-2 shadow-card transition-[border-color,box-shadow] focus-within:border-sanction focus-within:shadow-focus sm:flex-row sm:items-center">
                   <div className="relative flex min-w-0 flex-1 items-center">
                     <Search className="pointer-events-none absolute left-3 h-[1.15rem] w-[1.15rem] text-ink-4" />
                     <input
                       id="hero-search"
                       value={query}
                       onChange={(e) => setQuery(e.target.value)}
-                      onFocus={() => setFocused(true)}
-                      onBlur={() => setFocused(false)}
                       className="h-12 w-full bg-transparent pl-10 pr-3 text-[1rem] text-ink outline-none placeholder:text-ink-4"
-                      placeholder={focused || query ? t('landing.searchPlaceholder') : ''}
+                      placeholder={t('landing.searchPlaceholder')}
                       autoComplete="off"
                     />
-                    {!focused && !query && (
-                      <span
-                        aria-hidden
-                        className="pointer-events-none absolute left-10 truncate pr-3 text-[1rem] text-ink-4"
-                      >
-                        {typed}
-                        <span className="ml-0.5 inline-block w-px animate-caret-blink border-l border-ink-3 align-middle" />
-                      </span>
-                    )}
                   </div>
-                  <Button type="submit" size="lg" className="shrink-0">
+                  <Button type="submit" size="lg" className="w-full shrink-0 sm:w-auto">
                     {t('common.findSchemes')}
                     <ArrowRight className="h-4 w-4" />
                   </Button>
@@ -204,7 +137,7 @@ export const LandingPage: React.FC = () => {
                 <p className="mt-2 register">{t('landing.freeNote')}</p>
               </form>
 
-              <div className="mt-4 flex flex-wrap items-center gap-2">
+              <div className="mt-4 flex min-w-0 flex-wrap items-center gap-2">
                 <span className="register">{t('landing.orStartHere')}</span>
                 <Button variant="outline" size="sm" onClick={() => setQuickMatchOpen(true)}>
                   <ListChecks className="h-4 w-4 text-ink-3" />
@@ -225,10 +158,23 @@ export const LandingPage: React.FC = () => {
               </div>
             </div>
 
-            {/* The register's own index card — live counts, not a stat banner. */}
-            <aside className="animate-rise-in rounded-lg border border-rule bg-surface p-5 shadow-card">
-              <p className="register mb-3">{t('landing.indexTitle')}</p>
-              <dl className="divide-y divide-rule">
+            <aside className="min-w-0 animate-rise-in">
+              <figure className="relative overflow-hidden rounded-2xl border border-rule bg-surface shadow-card">
+                <img
+                  src="/images/family-scheme-guide.webp"
+                  alt={t('landing.familyImageAlt')}
+                  className="aspect-[16/9] w-full object-cover object-[67%_center] sm:aspect-[1.6/1]"
+                  width="1774"
+                  height="887"
+                  decoding="async"
+                />
+                <figcaption className="border-t border-rule bg-surface px-4 py-3 text-sm leading-relaxed text-ink-2 sm:px-5">
+                  {t('landing.familyImageCaption')}
+                </figcaption>
+              </figure>
+              <div className="mt-3 rounded-xl border border-rule bg-surface px-4 py-3 sm:px-5">
+                <p className="register mb-2">{t('landing.indexTitle')}</p>
+              <dl className="grid grid-cols-2 gap-x-5 divide-x-0 divide-y divide-rule sm:grid-cols-4 sm:gap-3 sm:divide-y-0">
                 <div className="flex items-baseline justify-between gap-3 py-2.5">
                   <dt className="flex items-center gap-2 text-[0.875rem] text-ink-2">
                     <span aria-hidden className="h-3 w-[3px] rounded-full bg-central" />
@@ -265,6 +211,7 @@ export const LandingPage: React.FC = () => {
                   ? t('landing.lastVerified', { date: formatDate(lastVerified, i18n.language) })
                   : t('landing.awaitingConnection')}
               </p>
+              </div>
             </aside>
           </div>
         </section>

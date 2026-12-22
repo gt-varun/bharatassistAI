@@ -6,6 +6,8 @@ dist
 apps/backend/.pg-bootstrap-password
 *.log
 coverage
+apps/frontend/test-results
+apps/frontend/playwright-report
 .DS_Store
 
 # --- Capacitor native projects -------------------------------------------

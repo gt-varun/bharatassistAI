@@ -73,7 +73,7 @@ describe('LandingPage Component Tests', () => {
     expect(screen.getByText(/We'll find the schemes you can claim/i)).toBeDefined();
 
     // Primary search action
-    expect(screen.getByRole('button', { name: /Find schemes/i })).toBeDefined();
+    expect(screen.getAllByRole('button', { name: /Find schemes/i }).length).toBeGreaterThan(0);
 
     // Segment shortcuts and 3-question quick match CTA
     expect(screen.getAllByText(/Answer 3 questions/i).length).toBeGreaterThan(0);
@@ -112,7 +112,7 @@ describe('LandingPage Component Tests', () => {
     fireEvent.click(quickMatchBtns[0]);
 
     await waitFor(() => {
-      expect(screen.getByText(/Where do you live\?/i)).toBeDefined();
+      expect(screen.getByText(/Which state do you live in\?/i)).toBeDefined();
     });
   });
 });

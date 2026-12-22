@@ -106,11 +106,11 @@ describe('CompareSchemesPage Component Tests', () => {
       // Verification of table rows
       expect(screen.getAllByText('Full tuition reimbursement').length).toBeGreaterThan(0);
       expect(screen.getAllByText('Maintenance allowance and tuition fee support').length).toBeGreaterThan(0);
-      expect(screen.getAllByText('2026-10-31').length).toBeGreaterThan(0);
-      expect(screen.getAllByText('Rolling / Open').length).toBeGreaterThan(0);
+      expect(screen.getAllByText('31 Oct 2026').length).toBeGreaterThan(0);
+      expect(screen.getAllByText('Open all year').length).toBeGreaterThan(0);
 
       // Difference banner
-      expect(screen.getByText(/4 key differences detected/i)).toBeDefined();
+      expect(screen.getByText(/4 differences found between the selected schemes/i)).toBeDefined();
 
       // Official portal links rendered
       const portalLinks = screen.getAllByRole('link', { name: /Official Portal/i });

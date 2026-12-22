@@ -84,7 +84,7 @@ describe('ChecklistPage Component Tests', () => {
       });
 
       // Progress text (1 have out of 4)
-      expect(screen.getByText(/1\/4 Ready/i)).toBeDefined();
+      expect(screen.getByText(/1 of 4 documents ready/i)).toBeDefined();
 
       // Document labels and instructions
       expect(screen.getByText('Aadhaar Card')).toBeDefined();
@@ -94,7 +94,7 @@ describe('ChecklistPage Component Tests', () => {
       // Badges
       expect(screen.getAllByText('Required')).toHaveLength(2);
       expect(screen.getByText('Optional')).toBeDefined();
-      expect(screen.getByText('Not Applicable')).toBeDefined();
+      expect(screen.getByLabelText(/Disability Certificate/).getAttribute('disabled')).not.toBeNull();
     });
   });
 

@@ -1,7 +1,7 @@
 import React, { Suspense, useEffect, useRef, useState } from 'react';
 import { Outlet, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { Search } from 'lucide-react';
+import { Keyboard, Mic, Search } from 'lucide-react';
 import { Sidebar } from './Sidebar';
 import { MobileTabBar } from './MobileTabBar';
 import { LanguageSelector } from '../ui/LanguageSelector';
@@ -97,7 +97,7 @@ export const AppShell: React.FC = () => {
           className="sticky top-0 z-30 border-b border-rule bg-paper/85 pt-safe-t
                      pl-safe-l pr-safe-r backdrop-blur-md"
         >
-          <div className="flex h-14 items-center gap-3 px-4 sm:px-6">
+          <div className="flex h-14 min-w-0 items-center gap-2 px-3 sm:gap-3 sm:px-6">
             {/*
               Phones: an identity bar. Search is a bottom tab and the rest of
               the rail is behind "More", so repeating either here would be a
@@ -145,8 +145,15 @@ export const AppShell: React.FC = () => {
               <LanguageSelector className="w-auto xs:w-[8.5rem] lg:w-[10.5rem]" />
             </div>
             {interactionMode && (
-              <button type="button" onClick={requestInteractionModeChange} className="rounded-md border border-rule-strong bg-surface px-2.5 py-2 text-xs font-medium text-ink-2 hover:border-sanction hover:text-sanction">
-                {interactionMode === 'voice' ? t('onboarding.voiceMode') : t('onboarding.typingMode')}
+              <button
+                type="button"
+                onClick={requestInteractionModeChange}
+                aria-label={interactionMode === 'voice' ? t('onboarding.voiceMode') : t('onboarding.typingMode')}
+                title={interactionMode === 'voice' ? t('onboarding.voiceMode') : t('onboarding.typingMode')}
+                className="inline-flex shrink-0 items-center gap-1.5 rounded-md border border-rule-strong bg-surface px-2 py-2 text-xs font-medium text-ink-2 hover:border-sanction hover:text-sanction sm:px-2.5"
+              >
+                {interactionMode === 'voice' ? <Mic className="h-4 w-4" aria-hidden /> : <Keyboard className="h-4 w-4" aria-hidden />}
+                <span className="hidden sm:inline">{interactionMode === 'voice' ? t('onboarding.voiceMode') : t('onboarding.typingMode')}</span>
               </button>
             )}
           </div>

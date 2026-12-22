@@ -563,7 +563,9 @@
                    "sourceNote":  "Scheme data sourced from official government notifications"
                },
     "landing":  {
-                    "eyebrow":  "Central and state government schemes",
+                    "familyImageAlt": "An older farmer and his daughter looking at scheme information on a phone",
+                    "familyImageCaption": "Clear guidance helps families explore schemes together.",
+"eyebrow":  "Central and state government schemes",
                     "titleLine1":  "Tell us your situation.",
                     "titleLine2":  "We\u0027ll find the schemes you can claim.",
                     "desc":  "Central and state benefits are scattered across hundreds of portals, written in language most people cannot self-assess against. Search all of them here, in yours.",
