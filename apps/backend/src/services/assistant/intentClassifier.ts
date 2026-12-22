@@ -30,9 +30,26 @@ const PUBLIC_DISCOVERY_SEGMENTS: Array<{ segment: string; pattern: RegExp }> = [
   { segment: 'general', pattern: /housing|house|home|health|food|ration|utility|electricity|water|sanitation|ஆரோக்கிய|வீட்டு|வீடு|உணவு|வீட்டு வசதி|ಮನೆ|ಆರೋಗ್ಯ|ಆಹಾರ|घर|आवास|स्वास्थ्य|खाद्य|आवास|स्वास्थ्य|గృహ|ఆరోగ్య|ఆహారం|വീട്|ആരോഗ്യം|ઘર|આરોગ્ય|আবাসন|স্বাস্থ্য|ਘਰ|صحت/i }
 ];
 
+// Additional native-script and common ASR spellings for every language the
+// app offers. Keep this separate from the broad patterns above so new speech
+// variants can be reviewed and added without weakening the category matches.
+const PUBLIC_DISCOVERY_ALIASES: Record<string, string[]> = {
+  student: ['শিক্ষার্থী', 'বৃত্তি', 'શિષ્યવૃત્તિ', 'વિદ્યાર્થી', 'शिष्यवृत्ती', 'विद्यार्थी', 'విద్యార్థి', 'స్కాలర్షిప్', 'വിദ്യാർത്ഥി', 'വിദ്യാർത്ഥി', 'പഠന', 'வித்யார்த்தி', 'படிப்பு', 'ವಿದ್ಯಾರ್ಥಿವೇತನ', 'ವಿದ್ಯಾರ್ಥಿ ವೇತನ', 'وظائف الطلاب', 'وظیفہ', 'وظائف تعلیمی'],
+  farmer: ['ખેડૂતો', 'ખેડૂતોની', 'শস্য', 'চাষাবাদ', 'শ্রমিক কৃষক', 'शेतकरी', 'शेतकऱ', 'शेती', 'शेती योजना', 'రైతులకు', 'వ్యవసాయ', 'കർഷകർ', 'കൃഷി', 'விவசாயிகளுக்கு', 'விவசாய', 'ಕೃಷಿಕ', 'ਕਿਸਾਨਾਂ', 'ਕਿਸਾਨੀ', 'کاشتکار', 'کسانوں'],
+  women: ['महिलाओं', 'महिलांसाठी', 'महिलांसाठी', 'பெண்கல்', 'பெங்கல்', 'பெண்களுக்கு', 'மகளிர்', 'ಮಹಿಳೆಯರಿಗೆ', 'మహిళలకు', 'સ્ત્રીઓ', 'મહિલાઓ', 'নারীদের', 'মহিলাদের', 'ਔਰਤਾਂ', 'ਮਹਿਲਾਵਾਂ', 'خواتین کے'],
+  senior_citizen: ['ज्येष्ठ नागरिक', 'वृद्धांसाठी', 'वृद्ध', 'वृद्धा', 'पेंशन', 'विधवा', 'વૃદ્ધો', 'પેન્શન', 'বয়স্কদের', 'বিধবা', 'পেনশন', 'ముసలివారికి', 'వృద్ధులకు', 'పెన్షన్', 'ముసలివారి', 'മുതിർന്ന പൗരന്മാർ', 'മുതിർന്നവർക്ക്', 'പെൻഷൻ', 'முதியவர்களுக்கு', 'மூத்தோருக்கு', 'முதியோர்', 'பென்ஷன்', 'ಹಿರಿಯರಿಗೆ', 'ಪಿಂಚಣಿ', 'ਬਜ਼ੁਰਗਾਂ', 'ਬੁਢਾਪਾ', 'ਪੈਨਸ਼ਨ', 'بزرگ شہری', 'بیواؤں', 'پینشن'],
+  msme: ['उद्योजक', 'व्यवसायासाठी', 'व्यवसाय योजना', 'ઉદ્યોગ', 'ઉદ્યોગસાહસિક', 'ব্যবসা', 'উদ্যোক্তা', 'వ్యాపారులకు', 'చిన్న పరిశ్రమ', 'സംരംഭകർ', 'ചെറുകിട സംരംഭം', 'தொழில் முனைவோர்', 'சிறு தொழில்', 'சிறு வணிகம்', 'ಸಣ್ಣ ವ್ಯಾಪಾರ', 'ಸಣ್ಣ ಉದ್ಯಮ', 'ਛੋਟੇ ਕਾਰੋਬਾਰ', 'کاروباری'],
+  pwd: ['अपंगांसाठी', 'दिव्यांगांसाठी', 'વિકલાંગ', 'પ્રતિબંધિત', 'প্রতিবন্ধীদের', 'দিব্যাঙ্গ', 'వికలాంగులకు', 'వైకల్యం', 'ഭിന്നശേഷിക്കാർ', 'വികലാംഗർ', 'மாற்றுத்திறனாளிகளுக்கு', 'ஊனமுற்றோர்', 'ಅಂಗವಿಕಲರಿಗೆ', 'ਦਿਵਿਆਂਗਾਂ', 'معذور افراد'],
+  jobseeker: ['रोजगाराच्या', 'नोकरीसाठी', 'કામદારો', 'રોજગાર', 'চাকরির', 'বেকারত্ব', 'ఉపాధి', 'ఉద్యోగాలు', 'തൊഴിലാളികൾ', 'തൊഴിൽ അവസരം', 'வேலை தேடுவோர்', 'வேலைக்கான', 'ಉದ್ಯೋಗಿಗಳಿಗೆ', 'வேலைவாய்ப்பு', 'ਰੁਜ਼ਗਾਰ', 'ਨੌਕਰੀ', 'ملازمت کے'],
+  general: ['घरकुल', 'घरासाठी', 'आरोग्य', 'आवास', 'આવાસ', 'આરોગ્ય', 'મકાન', 'স্বাস্থ্যসেবা', 'আবাসনের', 'স্বাস্থ্য', 'ఇంటి', 'ఆరోగ్య', 'ఆహార భద్రత', 'വീടിനുള്ള', 'ആരോഗ്യ', 'ആഹാര', 'வீட்டுக்கான', 'வீடு', 'சுகாதாரம்', 'ಆರೋಗ್ಯ', 'ವಸತಿ', 'ਘਰਾਂ', 'ਸਿਹਤ', 'رہائش', 'صحت کی']
+};
+
 /** Category-level public scheme discovery without requiring a citizen profile. */
 export function publicDiscoverySegmentFor(message: string): string | null {
-  return PUBLIC_DISCOVERY_SEGMENTS.find(({ pattern }) => pattern.test(message))?.segment ?? null;
+  const detected = PUBLIC_DISCOVERY_SEGMENTS.find(({ pattern }) => pattern.test(message))?.segment;
+  if (detected) return detected;
+  return Object.entries(PUBLIC_DISCOVERY_ALIASES)
+    .find(([, aliases]) => aliases.some((alias) => message.toLocaleLowerCase().includes(alias.toLocaleLowerCase())))?.[0] ?? null;
 }
 
 interface IntentPattern {
@@ -115,7 +132,7 @@ export function classifyIntent(message: string): AssistantIntent {
   // Category names can be spoken in a local language or mixed with English.
   // Treat a category plus a request for schemes/details as public discovery.
   const category = publicDiscoverySegmentFor(trimmed);
-  const requestsDiscovery = /scheme|schemes|details|information|show|list|tell|find|need|want|give|ಯೋಜ|ಸ್ಕೀಮ್|திட்ட|ஸ்கீம்|தகவல்|காட்டு|வேண்டும்|योजना|बताइ|दिखा|चाहिए|పథక|చూప|కావాలి|പദ്ധതി|വേണം|યોજના|સ્કીમ|આપો|স্কিম|দেখান|ਸਕੀਮ|ਦੱਸੋ|منصوبہ|بتائیں/i.test(trimmed);
+  const requestsDiscovery = /scheme|schemes|details|information|show|list|tell|find|need|want|give|ಯೋಜ|ಸ್ಕೀಮ್|திட்ட|ஸ்கீம்|தகவல்|காட்டு|வேண்டும்|योजना|बताइ|दिखा|चाहिए|पाहिजे|पथक|పథక|చూప|కావాలి|పథకం|പദ്ധതി|വേണം|യോജന|યોજના|સ્કીમ|આપો|જોઈએ|স্কিম|প্রকল্প|দেখান|চাই|ਸਕੀਮ|ਯੋਜਨਾ|ਦੱਸੋ|ਚਾਹੀਦਾ|منصوبہ|اسکیم|بتائیں|چاہیے/i.test(trimmed);
   if (category && requestsDiscovery) return 'recommend';
 
   for (const { intent, patterns } of INTENT_PATTERNS) {

@@ -73,6 +73,27 @@ describe('classifyIntent', () => {
     expect(publicDiscoverySegmentFor('I need housing scheme details')).toBe('general');
     expect(publicDiscoverySegmentFor('எனக்கு பெங்கல் க்கு உதவி செய்யுமாறு உள்ள ஸ்கீம்')).toBe('women');
   });
+
+  it('recognises category discovery in every supported app language', () => {
+    const examples: Array<[string, string]> = [
+      ['Show women schemes', 'women'],
+      ['किसानों के लिए योजना बताइए', 'farmer'],
+      ['ಮಹಿಳೆಯರಿಗೆ ಯೋಜನೆಗಳು ಬೇಕು', 'women'],
+      ['எனக்கு பெங்கல் க்கு உதவி செய்யுமாறு உள்ள ஸ்கீம்', 'women'],
+      ['వృద్ధులకు పథకం కావాలి', 'senior_citizen'],
+      ['പഠന പദ്ധതികൾ വേണം', 'student'],
+      ['शेतकरी योजनेची माहिती', 'farmer'],
+      ['મહિલાઓ માટે યોજનાઓ આપો', 'women'],
+      ['কৃষি প্রকল্প দেখান', 'farmer'],
+      ['ਨੌਕਰੀ ਸਕੀਮ ਦੱਸੋ', 'jobseeker'],
+      ['معذور افراد کے لیے اسکیم چاہیے', 'pwd']
+    ];
+
+    for (const [message, segment] of examples) {
+      expect(publicDiscoverySegmentFor(message), message).toBe(segment);
+      expect(classifyIntent(message), message).toBe('recommend');
+    }
+  });
 });
 
 describe('intentFraming', () => {
