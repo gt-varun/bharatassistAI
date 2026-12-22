@@ -7,6 +7,8 @@ import { useSpeak } from './useSpeak';
 interface SpeakButtonProps {
   /** What to read. Usually a question, an answer or a scheme summary. */
   text: string;
+  /** Speak a language name in that language during language selection. */
+  language?: string;
   /** `lg` is for the one-per-screen reader on an onboarding question. */
   size?: 'sm' | 'lg';
   className?: string;
@@ -19,7 +21,7 @@ interface SpeakButtonProps {
  * offered a button that does nothing. It is always an explicit tap — the
  * app does not read itself aloud unprompted.
  */
-export const SpeakButton: React.FC<SpeakButtonProps> = ({ text, size = 'sm', className }) => {
+export const SpeakButton: React.FC<SpeakButtonProps> = ({ text, language, size = 'sm', className }) => {
   const { t } = useTranslation();
   const { supported, speaking, toggle } = useSpeak();
 
@@ -30,7 +32,7 @@ export const SpeakButton: React.FC<SpeakButtonProps> = ({ text, size = 'sm', cla
   return (
     <button
       type="button"
-      onClick={() => toggle(text)}
+      onClick={() => toggle(text, language)}
       aria-label={label}
       title={label}
       className={cn(

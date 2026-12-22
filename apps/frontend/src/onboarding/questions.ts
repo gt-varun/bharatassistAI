@@ -69,6 +69,16 @@ export const ONBOARDING_STEPS: OnboardingStep[] = [
     questionKey: 'onboarding.languageQuestion'
   },
   {
+    id: 'interactionMode',
+    kind: 'choice',
+    questionKey: 'onboarding.interactionQuestion',
+    choices: [
+      { value: 'voice', labelKey: 'onboarding.voiceMode' },
+      { value: 'typing', labelKey: 'onboarding.typingMode' }
+    ],
+    columns: 1
+  },
+  {
     id: 'name',
     kind: 'text',
     field: 'fullName',

@@ -33,11 +33,11 @@ export function useSpeak() {
   }, []);
 
   const say = useCallback(
-    (text: string) => {
+    (text: string, languageOverride?: string) => {
       if (!text.trim()) return;
       setSpeaking(true);
       void speak(text, {
-        language: i18n.language,
+        language: languageOverride ?? i18n.language,
         onEnd: () => mountedRef.current && setSpeaking(false)
       });
     },
@@ -45,9 +45,9 @@ export function useSpeak() {
   );
 
   const toggle = useCallback(
-    (text: string) => {
+    (text: string, languageOverride?: string) => {
       if (speaking) stop();
-      else say(text);
+      else say(text, languageOverride);
     },
     [speaking, say, stop]
   );

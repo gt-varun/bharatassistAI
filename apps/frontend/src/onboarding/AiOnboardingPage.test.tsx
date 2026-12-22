@@ -47,24 +47,35 @@ describe('AiOnboardingPage Component Tests', () => {
     );
   };
 
+  const chooseLanguageAndMode = async (mode: 'voice' | 'typing' = 'voice') => {
+    fireEvent.click(screen.getByRole('button', { name: /English/i }));
+    await waitFor(() => expect(screen.getByText(/How would you like to answer\?/i)).toBeDefined());
+    fireEvent.click(screen.getByRole('button', { name: mode === 'voice' ? /Speak my answers/i : /Type my answers/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Yes, correct/i }));
+  };
+
   it('renders initial language question and options', async () => {
     renderComponent();
 
-    expect(screen.getByText(/Register by speaking/i)).toBeDefined();
+    expect(screen.getByText(/Set up your profile/i)).toBeDefined();
     expect(screen.getByText(/Which language should we speak with you\?/i)).toBeDefined();
     expect(screen.getAllByText(/English/i).length).toBeGreaterThan(0);
     expect(screen.getByText(/हिन्दी/i)).toBeDefined();
   });
 
-  it('selects language and advances to name question', async () => {
+  it('asks for a language and then lets the citizen choose speaking or typing', async () => {
     renderComponent();
 
     const englishButton = screen.getByRole('button', { name: /English/i });
     fireEvent.click(englishButton);
 
     await waitFor(() => {
-      expect(screen.getByText(/What should we call you\?/i)).toBeDefined();
+      expect(screen.getByText(/How would you like to answer\?/i)).toBeDefined();
     });
+    fireEvent.click(screen.getByRole('button', { name: /Type my answers/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Yes, correct/i }));
+    await waitFor(() => expect(screen.getByText(/What should we call you\?/i)).toBeDefined());
+    expect(screen.queryByRole('button', { name: 'Tap to speak' })).toBeNull();
   });
 
   it('uses auto-detected speech for the initial spoken language choice', () => {
@@ -74,7 +85,7 @@ describe('AiOnboardingPage Component Tests', () => {
 
   it('accepts a spoken confirmation and advances without requiring a button', async () => {
     renderComponent();
-    fireEvent.click(screen.getByRole('button', { name: /English/i }));
+    await chooseLanguageAndMode();
     await waitFor(() => expect(screen.getByText(/What should we call you\?/i)).toBeDefined());
 
     const input = screen.getByPlaceholderText(/Your name/i);
@@ -89,7 +100,7 @@ describe('AiOnboardingPage Component Tests', () => {
 
   it('treats a spoken correction as a rejection and keeps the current question open', async () => {
     renderComponent();
-    fireEvent.click(screen.getByRole('button', { name: /English/i }));
+    await chooseLanguageAndMode();
     await waitFor(() => expect(screen.getByText(/What should we call you\?/i)).toBeDefined());
 
     const input = screen.getByPlaceholderText(/Your name/i);
@@ -107,7 +118,7 @@ describe('AiOnboardingPage Component Tests', () => {
     renderComponent();
 
     // 1. Language step
-    fireEvent.click(screen.getByRole('button', { name: /English/i }));
+    await chooseLanguageAndMode();
 
     // 2. Name step
     await waitFor(() => {
@@ -153,7 +164,7 @@ describe('AiOnboardingPage Component Tests', () => {
     } as any);
 
     renderComponent();
-    fireEvent.click(screen.getByRole('button', { name: /English/i }));
+    await chooseLanguageAndMode();
     await waitFor(() => expect(screen.getByText(/What should we call you\?/i)).toBeDefined());
 
     fireEvent.click(screen.getAllByRole('button', { name: 'Tap to speak' })[0]);
@@ -202,6 +213,7 @@ describe('AiOnboardingPage Component Tests', () => {
     } as any);
     renderComponent();
 
+    await chooseLanguageAndMode();
     const skipButton = screen.getByRole('button', { name: /Continue with state only/i });
     fireEvent.click(skipButton);
 

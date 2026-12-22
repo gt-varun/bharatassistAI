@@ -79,6 +79,7 @@ export const AiOnboardingPage: React.FC = () => {
   const [pendingConfirmation, setPendingConfirmation] = useState<PendingConfirmation | null>(null);
   const [stateOnlyOnboarding, setStateOnlyOnboarding] = useState(false);
   const [autoSpeakEnabled, setAutoSpeakEnabled] = useState(true);
+  const [interactionMode, setInteractionMode] = useState<'voice' | 'typing' | null>(null);
 
   const { say, speaking: isSpeaking, stop } = useSpeak();
   const { texts: localizedStates } = useLiveTranslation(STATES, {
@@ -199,6 +200,12 @@ export const AiOnboardingPage: React.FC = () => {
     const confirmedStepId = pendingConfirmation.stepId;
     setAnswer(pendingConfirmation.stepId, pendingConfirmation.rawValue);
     setPendingConfirmation(null);
+
+    if (confirmedStepId === 'interactionMode') {
+      const selectedMode = String(pendingConfirmation.rawValue) as 'voice' | 'typing';
+      setInteractionMode(selectedMode);
+      setAutoSpeakEnabled(selectedMode === 'voice');
+    }
 
     if (stateOnlyOnboarding && confirmedStepId === 'state') {
       setStateOnlyOnboarding(false);
@@ -612,14 +619,16 @@ export const AiOnboardingPage: React.FC = () => {
                       {t('onboarding.confirmQuestion')}
                     </p>
 
-                    <div className="mt-3">
-                      <MicButton
-                        size="lg"
-                        showTranscript
-                        showPrivacyNotice
-                        onResult={handleConfirmationVoice}
-                      />
-                    </div>
+                    {interactionMode !== 'typing' && (
+                      <div className="mt-3">
+                        <MicButton
+                          size="lg"
+                          showTranscript
+                          showPrivacyNotice
+                          onResult={handleConfirmationVoice}
+                        />
+                      </div>
+                    )}
 
                     <div className="mt-4 flex flex-wrap gap-3">
                       <Button
@@ -675,19 +684,19 @@ export const AiOnboardingPage: React.FC = () => {
                         placeholder={t('onboarding.storyPlaceholder')}
                         className="min-w-0 flex-1 resize-y rounded-xl border border-rule-strong bg-surface px-3 py-3 text-[1rem] leading-relaxed text-ink outline-none placeholder:text-ink-4 focus:border-sanction focus:ring-4 focus:ring-sanction/12"
                       />
-                      <MicButton
-                        size="lg"
-                        showTranscript
-                        showPrivacyNotice
-                        onResult={(spoken) => {
-                          const completeStory = `${storyInput}${storyInput ? ' ' : ''}${spoken}`.trim();
-                          setStoryInput(completeStory);
-                          setStoryError(false);
-                          // Stop asking a non-reader to find a separate submit
-                          // button after they have finished speaking.
-                          void extractStory(completeStory);
-                        }}
-                      />
+                      {interactionMode !== 'typing' && (
+                        <MicButton
+                          size="lg"
+                          showTranscript
+                          showPrivacyNotice
+                          onResult={(spoken) => {
+                            const completeStory = `${storyInput}${storyInput ? ' ' : ''}${spoken}`.trim();
+                            setStoryInput(completeStory);
+                            setStoryError(false);
+                            void extractStory(completeStory);
+                          }}
+                        />
+                      )}
                     </div>
                     <p className="mt-2 text-[0.75rem] leading-relaxed text-ink-3">
                       {t('onboarding.storyPrivacy')}
@@ -721,25 +730,20 @@ export const AiOnboardingPage: React.FC = () => {
                       const Icon = choice.icon;
                       const label = labelFor(choice);
                       return (
-                        <button
+                        <div
                           key={choice.value}
-                          type="button"
-                          onClick={() => handleSelectChoice(choice.value)}
-                          className="flex items-center gap-3 rounded-xl border border-rule-strong bg-surface p-3.5 text-left transition-all duration-150 hover:border-sanction hover:bg-sanction-tint hover:shadow-card active:scale-[0.99]"
+                          className="flex items-center gap-2 rounded-xl border border-rule-strong bg-surface p-2 transition-all hover:border-sanction hover:bg-sanction-tint hover:shadow-card"
                         >
-                          {Icon ? (
-                            <div className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-sanction/10 text-sanction">
-                              <Icon className="h-5 w-5" />
-                            </div>
-                          ) : (
-                            <span className="grid h-6 w-6 shrink-0 place-items-center rounded-full border border-rule-strong text-xs font-bold text-ink-3">
-                              •
-                            </span>
-                          )}
-                          <span className="font-display text-[0.9375rem] font-semibold text-ink">
-                            {label}
-                          </span>
-                        </button>
+                          <button type="button" onClick={() => handleSelectChoice(choice.value)} className="flex min-h-12 flex-1 items-center gap-3 p-1.5 text-left active:scale-[0.99]">
+                            {Icon ? (
+                              <div className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-sanction/10 text-sanction"><Icon className="h-5 w-5" /></div>
+                            ) : (
+                              <span className="grid h-6 w-6 shrink-0 place-items-center rounded-full border border-rule-strong text-xs font-bold text-ink-3">•</span>
+                            )}
+                            <span className="font-display text-[0.9375rem] font-semibold text-ink">{label}</span>
+                          </button>
+                          {step.id === 'interactionMode' && <SpeakButton text={label} />}
+                        </div>
                       );
                     })}
                   </div>
@@ -747,24 +751,23 @@ export const AiOnboardingPage: React.FC = () => {
 
                 {/* 2. Language Choice */}
                 {step.kind === 'language' && (
-                  <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
+                  <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
                     {languages.map((l) => (
-                      <button
+                      <div
                         key={l.code}
-                        type="button"
-                        onClick={() => promptConfirmation(l.code)}
                         className={cn(
-                          'flex flex-col items-start rounded-xl border p-3.5 text-left transition-all hover:border-sanction hover:shadow-card',
+                          'flex items-center gap-2 rounded-xl border p-2 transition-all hover:border-sanction hover:shadow-card',
                           i18n.language === l.code
                             ? 'border-sanction bg-sanction-tint'
                             : 'border-rule-strong bg-surface'
                         )}
                       >
-                        <span className="font-display text-[1.0625rem] font-bold text-ink">
-                          {l.nativeName}
-                        </span>
-                        <span className="font-mono text-micro text-ink-3">{l.name}</span>
-                      </button>
+                        <button type="button" onClick={() => promptConfirmation(l.code)} className="flex min-h-12 flex-1 flex-col items-start justify-center px-2 text-left">
+                          <span className="font-display text-[1.0625rem] font-bold text-ink">{l.nativeName}</span>
+                          <span className="font-mono text-micro text-ink-3">{l.name}</span>
+                        </button>
+                        <SpeakButton text={l.nativeName} language={l.code} />
+                      </div>
                     ))}
                   </div>
                 )}
@@ -817,12 +820,14 @@ export const AiOnboardingPage: React.FC = () => {
 
                     {/* Speech input with visual cue */}
                     <div className="flex items-center gap-1.5 shrink-0">
-                      <MicButton
-                        showTranscript
-                        showPrivacyNotice
-                        recognitionLanguage={step.id === 'language' ? 'auto' : undefined}
-                        onResult={handleVoiceInput}
-                      />
+                      {interactionMode !== 'typing' && (
+                        <MicButton
+                          showTranscript
+                          showPrivacyNotice
+                          recognitionLanguage={step.id === 'language' ? 'auto' : undefined}
+                          onResult={handleVoiceInput}
+                        />
+                      )}
                       {textInput.trim() && (
                         <Button type="submit" size="sm" className="h-9 px-3">
                           <ArrowRight className="h-4 w-4" />
@@ -903,10 +908,12 @@ export const AiOnboardingPage: React.FC = () => {
 
               {/* Confirmation Action */}
               <div className="mt-6 flex flex-col gap-3">
-                <div className="flex flex-col items-center gap-2 rounded-xl border border-sanction-edge bg-sanction-tint/40 p-4">
-                  <p className="text-center text-sm text-ink-2">{t('onboarding.voiceSummaryPrompt')}</p>
-                  <MicButton size="lg" showTranscript showPrivacyNotice onResult={handleSummaryVoice} />
-                </div>
+                {interactionMode !== 'typing' && (
+                  <div className="flex flex-col items-center gap-2 rounded-xl border border-sanction-edge bg-sanction-tint/40 p-4">
+                    <p className="text-center text-sm text-ink-2">{t('onboarding.voiceSummaryPrompt')}</p>
+                    <MicButton size="lg" showTranscript showPrivacyNotice onResult={handleSummaryVoice} />
+                  </div>
+                )}
                 <Button
                   onClick={handleFinalSave}
                   disabled={save.isPending}
@@ -943,13 +950,15 @@ export const AiOnboardingPage: React.FC = () => {
             <span />
           )}
 
-          <button
-            type="button"
-            onClick={handleSkipAll}
-            className="hover:text-ink underline-offset-4 hover:underline"
-          >
-            {t('onboarding.skipAll')}
-          </button>
+          {step?.id !== 'language' && step?.id !== 'interactionMode' && (
+            <button
+              type="button"
+              onClick={handleSkipAll}
+              className="hover:text-ink underline-offset-4 hover:underline"
+            >
+              {t('onboarding.skipAll')}
+            </button>
+          )}
         </div>
       </main>
 
