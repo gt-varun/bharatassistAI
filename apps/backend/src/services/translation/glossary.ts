@@ -94,7 +94,8 @@ export function glossaryInstruction(targetLang: string): string {
     '4. Do not add quotes, notes, or alternatives. Follow the exact output format requested by the provider.',
     '5. Bracketed context annotations in the input are guidance only; do not translate or repeat them in the output.',
     '6. Preserve every token matching __BA_PH_[0-9]+__ exactly when it appears in the input; never invent or add one.',
-    overrideLines ? `7. Use these established renderings:\n${overrideLines}` : ''
+    '7. The source may be in any supported Indian language or may mix languages and scripts. Translate its full meaning into the target language. Do not leave phrases in the source language or mix scripts in the translated sentence.',
+    overrideLines ? `8. Use these established renderings:\n${overrideLines}` : ''
   ]
     .filter(Boolean)
     .join('\n');
