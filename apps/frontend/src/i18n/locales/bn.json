@@ -697,7 +697,7 @@
     "title": "চলুন আপনার প্রকল্প খুঁজি",
     "intro": "কয়েকটি ছোট প্রশ্ন। যেগুলো চান না বাদ দিতে পারেন।",
     "stepOf": "ধাপ {{current}} / {{total}}",
-    "languageQuestion": "আপনি কোন ভাষা পড়েন?",
+    "languageQuestion": "আমরা আপনার সঙ্গে কোন ভাষায় কথা বলব?",
     "nameQuestion": "আপনাকে কী নামে ডাকব?",
     "namePlaceholder": "আপনার নাম",
     "stateQuestion": "আপনি কোন রাজ্যে থাকেন?",

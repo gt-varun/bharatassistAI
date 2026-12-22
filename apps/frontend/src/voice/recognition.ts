@@ -253,7 +253,7 @@ async function listenServer({ language, onProcessing }: ListenOptions): Promise<
       try {
         const res = await apiClient.post('/voice/transcribe', blob, {
           headers: { 'Content-Type': blob.type },
-          params: { lang: whisperLanguage(language) }
+          params: language === 'auto' ? {} : { lang: whisperLanguage(language) }
         });
         resolve((res.data?.data?.text ?? '').trim());
       } catch {
@@ -283,6 +283,12 @@ async function listenServer({ language, onProcessing }: ListenOptions): Promise<
  * can do something about.
  */
 export async function listen(options: ListenOptions): Promise<ListenSession> {
+  // The first onboarding answer has no selected language yet. If server
+  // transcription is configured, let Whisper identify the spoken language.
+  if (options.language === 'auto' && canRecord() && (await serverTranscriptionAvailable())) {
+    return listenServer(options);
+  }
+
   const mode = await detectRecognitionMode();
 
   switch (mode) {

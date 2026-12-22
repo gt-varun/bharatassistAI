@@ -13,6 +13,8 @@ export type VoiceState = 'idle' | 'listening' | 'processing' | 'error';
 interface UseVoiceInputOptions {
   /** Called once with the final transcript. Not called for an empty result. */
   onResult: (text: string) => void;
+  /** Override recognition language for one surface, such as initial selection. */
+  recognitionLanguage?: string;
 }
 
 /**
@@ -22,7 +24,7 @@ interface UseVoiceInputOptions {
  * `toggle()`; which of the three recognition layers is doing the work, and
  * whether this device has any of them, is decided here.
  */
-export function useVoiceInput({ onResult }: UseVoiceInputOptions) {
+export function useVoiceInput({ onResult, recognitionLanguage }: UseVoiceInputOptions) {
   const { t, i18n } = useTranslation();
   const [state, setState] = useState<VoiceState>('idle');
   const [partial, setPartial] = useState('');
@@ -55,7 +57,7 @@ export function useVoiceInput({ onResult }: UseVoiceInputOptions) {
 
     try {
       const session = await listen({
-        language: i18n.language,
+        language: recognitionLanguage ?? i18n.language,
         onPartial: (text) => mountedRef.current && setPartial(text),
         onProcessing: () => mountedRef.current && setState('processing')
       });
@@ -80,7 +82,7 @@ export function useVoiceInput({ onResult }: UseVoiceInputOptions) {
       setState('error');
       setError(err instanceof MicrophoneDeniedError ? t('voice.micDenied') : t('voice.notHeard'));
     }
-  }, [i18n.language, onResult, t]);
+  }, [i18n.language, onResult, recognitionLanguage, t]);
 
   const toggle = useCallback(() => {
     if (state === 'listening') stop();

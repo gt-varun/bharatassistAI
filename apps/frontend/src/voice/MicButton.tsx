@@ -13,6 +13,8 @@ interface MicButtonProps {
   showTranscript?: boolean;
   /** Explain where speech audio may be processed before recording starts. */
   showPrivacyNotice?: boolean;
+  /** Override STT language, for example auto-detect before language selection. */
+  recognitionLanguage?: string;
   className?: string;
 }
 
@@ -29,10 +31,11 @@ export const MicButton: React.FC<MicButtonProps> = ({
   size = 'sm',
   showTranscript = false,
   showPrivacyNotice = false,
+  recognitionLanguage,
   className
 }) => {
   const { t } = useTranslation();
-  const { mode, supported, state, partial, error, toggle } = useVoiceInput({ onResult });
+  const { mode, supported, state, partial, error, toggle } = useVoiceInput({ onResult, recognitionLanguage });
 
   if (mode === null) return null;
   if (!supported) {

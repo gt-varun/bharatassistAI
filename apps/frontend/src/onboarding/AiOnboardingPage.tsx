@@ -243,6 +243,10 @@ export const AiOnboardingPage: React.FC = () => {
         }
         setAnswer('language', matched.code);
         next();
+      } else if (spoken.trim()) {
+        // Keep the transcript visible so the person can retry or choose a
+        // language from the native-name buttons below.
+        setTextInput(spoken.trim());
       }
       return;
     }
@@ -288,10 +292,46 @@ export const AiOnboardingPage: React.FC = () => {
     }
   };
 
+  /** Spoken confirmation keeps the review step usable without reading. */
+  const handleConfirmationVoice = (spoken: string) => {
+    const answer = spoken.toLocaleLowerCase(i18n.language).normalize('NFKC').trim();
+    const yesWords = [
+      'हाँ', 'हां', 'ठीक', 'सही', 'ಹೌದು',
+      'ಸರಿ', 'ஆம்', 'சரி', 'అవును', 'సరే', 'അതെ', 'ശരി', 'होय', 'बरोबर', 'હા', 'હ্যাঁ', 'ঠিক',
+      'ਹਾਂ', 'ٹھیک'
+    ];
+    const noWords = [
+      'नहीं', 'नही', 'गलत', 'ಬೇಡ', 'ಇಲ್ಲ', 'வேண்டாம்', 'இல்லை',
+      'కాదు', 'వద్దు', 'ഇല്ല', 'വേണ്ട', 'नाही', 'ચોક્કસ નહીં', 'ના', 'নাহ', 'না', 'ਨਹੀਂ', 'نہیں'
+    ];
+
+    const negative = /\b(no|change|wrong|not correct)\b/iu.test(answer) || noWords.some((word) => answer.includes(word));
+    const affirmative = /\b(yes|yeah|correct|confirm|okay|ok)\b/iu.test(answer) || yesWords.some((word) => answer.includes(word));
+
+    if (negative) {
+      rejectPendingValue();
+    } else if (affirmative) {
+      confirmPendingValue();
+    } else {
+      say(t('onboarding.confirmQuestion'));
+    }
+  };
+
   /** Manual text submission */
   const handleTextSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!textInput.trim() || !step) return;
+
+    if (step.id === 'language') {
+      const heard = textInput.toLocaleLowerCase(i18n.language).trim();
+      const matched = languages.find((language) =>
+        [language.name, language.nativeName, language.code].some((label) =>
+          heard.includes(label.toLocaleLowerCase(i18n.language))
+        )
+      );
+      if (matched) promptConfirmation(matched.code);
+      return;
+    }
 
     if (step.id === 'age') {
       const parsed = parseSpokenAgeOrBirthYear(textInput, i18n.language);
@@ -572,6 +612,15 @@ export const AiOnboardingPage: React.FC = () => {
                       {t('onboarding.confirmQuestion')}
                     </p>
 
+                    <div className="mt-3">
+                      <MicButton
+                        size="lg"
+                        showTranscript
+                        showPrivacyNotice
+                        onResult={handleConfirmationVoice}
+                      />
+                    </div>
+
                     <div className="mt-4 flex flex-wrap gap-3">
                       <Button
                         type="button"
@@ -768,7 +817,12 @@ export const AiOnboardingPage: React.FC = () => {
 
                     {/* Speech input with visual cue */}
                     <div className="flex items-center gap-1.5 shrink-0">
-                      <MicButton showTranscript showPrivacyNotice onResult={handleVoiceInput} />
+                      <MicButton
+                        showTranscript
+                        showPrivacyNotice
+                        recognitionLanguage={step.id === 'language' ? 'auto' : undefined}
+                        onResult={handleVoiceInput}
+                      />
                       {textInput.trim() && (
                         <Button type="submit" size="sm" className="h-9 px-3">
                           <ArrowRight className="h-4 w-4" />

@@ -697,7 +697,7 @@
                        "title":  "Let\u0027s find your schemes",
                        "intro":  "A few short questions. Skip any you like.",
                        "stepOf":  "Step {{current}} of {{total}}",
-                       "languageQuestion":  "Which language do you read?",
+                       "languageQuestion":  "Which language should we speak with you?",
                        "nameQuestion":  "What should we call you?",
                        "namePlaceholder":  "Your name",
                        "stateQuestion":  "Which state do you live in?",
