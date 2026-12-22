@@ -7,7 +7,9 @@ import { useVoiceInput } from './useVoiceInput';
 
 interface MicButtonProps {
   /** Receives the final transcript. */
-  onResult: (text: string) => void;
+  onResult: (text: string) => void | Promise<void>;
+  /** One tap starts a voice conversation that resumes listening after replies. */
+  continuousConversation?: boolean;
   /** `lg` is the primary "speak your answer" control on an onboarding step. */
   size?: 'sm' | 'lg';
   /** Show the words as they are recognised, and any error, beneath. */
@@ -31,6 +33,7 @@ interface MicButtonProps {
  */
 export const MicButton: React.FC<MicButtonProps> = ({
   onResult,
+  continuousConversation = false,
   size = 'sm',
   showTranscript = false,
   showPrivacyNotice = false,
@@ -40,7 +43,7 @@ export const MicButton: React.FC<MicButtonProps> = ({
 }) => {
   const { t } = useTranslation();
   const interactionMode = useInteractionMode();
-  const { mode, supported, state, partial, error, toggle } = useVoiceInput({ onResult, recognitionLanguage });
+  const { mode, supported, state, partial, error, toggle } = useVoiceInput({ onResult, recognitionLanguage, continuousConversation });
 
   if (interactionMode === 'typing' && !forceEnabled) return null;
   if (mode === null) return null;
@@ -66,7 +69,7 @@ export const MicButton: React.FC<MicButtonProps> = ({
       <button
         type="button"
         onClick={toggle}
-        disabled={processing}
+        disabled={processing && !continuousConversation}
         aria-label={label}
         title={label}
         aria-pressed={listening}

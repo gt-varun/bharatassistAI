@@ -162,6 +162,32 @@ describe('AssistantPage Component Tests', () => {
     expect(await screen.findByText('I found education schemes.')).toBeDefined();
   });
 
+  it('automatically requests a simple explanation when the scheme action opens the assistant', async () => {
+    const post = vi.spyOn(apiClient, 'post').mockResolvedValueOnce({
+      data: {
+        success: true,
+        data: {
+          conversationId: null,
+          message: { content: 'This scholarship helps eligible students pay for their education.', sourceSchemeIds: ['karnataka-vidyasiri-scholarship'] },
+          sources: [{ id: 'karnataka-vidyasiri-scholarship', slug: 'karnataka-vidyasiri-scholarship', name: 'Karnataka Vidyasiri Scholarship' }],
+          noMatch: false,
+          intent: 'scheme_inquiry'
+        }
+      }
+    } as any);
+    vi.spyOn(apiClient, 'get').mockResolvedValueOnce({
+      data: { success: true, data: { name: 'Karnataka Vidyasiri Scholarship', slug: 'karnataka-vidyasiri-scholarship' } }
+    } as any);
+
+    renderComponent(['/assistant?scheme=karnataka-vidyasiri-scholarship&explain=1']);
+
+    expect(await screen.findByText(/This scholarship helps eligible students/i)).toBeDefined();
+    expect(post).toHaveBeenCalledWith('/assistant/message', expect.objectContaining({
+      schemeId: 'karnataka-vidyasiri-scholarship',
+      message: expect.stringContaining('simple everyday language')
+    }));
+  });
+
   it('renders scoped scheme notification banner when scheme param is provided', async () => {
     vi.spyOn(apiClient, 'get').mockResolvedValueOnce({
       data: {

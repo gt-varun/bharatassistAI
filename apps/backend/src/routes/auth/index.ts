@@ -37,6 +37,7 @@ const verifyOtpSchema = z.object({
   body: z.object({
     phone: z.string().min(10).max(24),
     otp: z.string().length(6),
+    intent: z.enum(['signin', 'signup']).optional(),
     preferredLanguage: z.enum(['en', 'hi', 'kn', 'ta', 'te', 'ml', 'mr', 'gu', 'bn', 'pa', 'ur']).optional()
   })
 });
@@ -229,6 +230,12 @@ router.post(['/verify-otp', '/otp/verify'], validate(verifyOtpSchema), async (re
     }
 
     let user = await UserModel.findOne({ phone });
+    if (!user && req.body.intent === 'signin') {
+      return sendError(res, 'No account is linked to this number. Create an account first.', 404, 'ACCOUNT_NOT_FOUND');
+    }
+    if (user && req.body.intent === 'signup') {
+      return sendError(res, 'An account already exists for this number. Sign in instead.', 409, 'ACCOUNT_EXISTS');
+    }
     if (!user) {
       user = await UserModel.create({
         phone,

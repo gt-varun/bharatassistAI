@@ -34,12 +34,13 @@ const makeSession = (user: Record<string, unknown>) => ({
   }
 });
 
-function renderLogin() {
+function renderLogin(path = '/login') {
   return render(
     <AuthProvider>
-      <MemoryRouter initialEntries={['/login']}>
+      <MemoryRouter initialEntries={[path]}>
         <Routes>
-          <Route path="/login" element={<LoginPage />} />
+          <Route path="/login" element={<LoginPage mode="signin" />} />
+          <Route path="/signup" element={<LoginPage mode="signup" />} />
           <Route path="/dashboard" element={<p>Dashboard is ready</p>} />
         </Routes>
       </MemoryRouter>
@@ -55,7 +56,7 @@ describe('LoginPage happy paths', () => {
     localStorage.removeItem('bharatassist_user');
   });
 
-  it('creates a phone account with a typed number and verified SMS code', async () => {
+  it('signs in with a registered phone and verified SMS code', async () => {
     const post = vi.spyOn(apiClient, 'post')
       .mockResolvedValueOnce({ data: { success: true, data: { message: 'OTP sent' } } } as any)
       .mockResolvedValueOnce(makeSession({ phone: '+919876543210' }) as any);
@@ -72,16 +73,17 @@ describe('LoginPage happy paths', () => {
     expect(post).toHaveBeenNthCalledWith(2, '/auth/verify-otp', {
       phone: '9876543210',
       otp: '123456',
+      intent: 'signin',
       preferredLanguage: 'en'
     });
   });
 
-  it('signs up by speaking the phone number and SMS code', async () => {
+  it('creates an account by speaking the phone number and SMS code', async () => {
     const post = vi.spyOn(apiClient, 'post')
       .mockResolvedValueOnce({ data: { success: true, data: { message: 'OTP sent' } } } as any)
       .mockResolvedValueOnce(makeSession({ phone: '+919876543210' }) as any);
 
-    renderLogin();
+    renderLogin('/signup');
     fireEvent.click(screen.getByRole('button', { name: 'Tap to speak' }));
     expect(screen.getByLabelText('Mobile number')).toHaveProperty('value', '9876543210');
     fireEvent.click(screen.getByRole('button', { name: 'Send code' }));
@@ -89,12 +91,13 @@ describe('LoginPage happy paths', () => {
     await screen.findByLabelText('6-digit code');
     fireEvent.click(screen.getByRole('button', { name: 'Tap to speak' }));
     expect(screen.getByLabelText('6-digit code')).toHaveProperty('value', '123456');
-    fireEvent.click(screen.getByRole('button', { name: 'Sign in' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Create account' }));
 
     expect(await screen.findByText('Dashboard is ready')).toBeDefined();
     expect(post).toHaveBeenNthCalledWith(2, '/auth/verify-otp', {
       phone: '9876543210',
       otp: '123456',
+      intent: 'signup',
       preferredLanguage: 'en'
     });
   });
@@ -103,9 +106,8 @@ describe('LoginPage happy paths', () => {
     const post = vi.spyOn(apiClient, 'post')
       .mockResolvedValueOnce(makeSession({ email: 'citizen@example.com' }) as any);
 
-    renderLogin();
+    renderLogin('/signup');
     fireEvent.click(screen.getByRole('button', { name: 'Email' }));
-    fireEvent.click(screen.getByRole('button', { name: 'New here? Create an account' }));
     fireEvent.change(screen.getByLabelText('Email address'), { target: { value: 'citizen@example.com' } });
     fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'safe-password-123' } });
     fireEvent.click(screen.getByRole('button', { name: 'Create account' }));

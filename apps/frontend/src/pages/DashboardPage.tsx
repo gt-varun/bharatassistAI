@@ -1,11 +1,13 @@
-import React, { useMemo } from 'react';
-import { Link } from 'react-router-dom';
+import React, { useMemo, useState } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { useQuery } from '@tanstack/react-query';
 import {
   ArrowRight,
   Bookmark,
   CalendarClock,
+  CheckCircle2,
+  FileText,
   LayoutGrid,
   MessagesSquare,
   Mic,
@@ -33,9 +35,12 @@ interface Recommendation {
 }
 
 const QUICK_PATHS = [
-  { to: '/search', icon: Search, key: 'search' },
-  { to: '/categories', icon: LayoutGrid, key: 'browse' },
-  { to: '/assistant', icon: MessagesSquare, key: 'assistant' }
+  { to: '/search', icon: Search, labelKey: 'common.findSchemes' },
+  { to: '/eligibility', icon: CheckCircle2, labelKey: 'eligibility.ui.eyebrow' },
+  { to: '/checklist', icon: FileText, labelKey: 'nav.documents' },
+  { to: '/dashboard#recommendations', icon: Sparkles, labelKey: 'search.sortBest' },
+  { to: '/search', icon: LayoutGrid, labelKey: 'schemeDetails.howToApply' },
+  { to: '/assistant', icon: MessagesSquare, labelKey: 'assistant.title' }
 ];
 
 const OPTIONAL_PROFILE_FIELDS = [
@@ -55,6 +60,8 @@ const OPTIONAL_PROFILE_FIELDS = [
 
 export const DashboardPage: React.FC = () => {
   const { t, i18n } = useTranslation();
+  const navigate = useNavigate();
+  const [searchQuery, setSearchQuery] = useState('');
   const { slugs, isSaved, toggle, isInitializing } = useSavedSchemes();
   const { schemes: savedSchemes, isLoading: savedLoading } = useSchemeRecords(slugs.slice(0, 3));
   const { data: profile } = useCitizenProfile();
@@ -133,6 +140,28 @@ export const DashboardPage: React.FC = () => {
         description={t('dashboard.desc')}
       />
 
+      <form
+        role="search"
+        onSubmit={(event) => {
+          event.preventDefault();
+          const query = searchQuery.trim();
+          navigate(query ? `/search?q=${encodeURIComponent(query)}` : '/search');
+        }}
+        className="mb-5 flex min-w-0 items-center gap-2 rounded-full border border-rule bg-white p-1.5 pl-4 shadow-card focus-within:border-sanction focus-within:ring-2 focus-within:ring-sanction/10 sm:mb-7"
+      >
+        <Search className="h-5 w-5 shrink-0 text-ink-3" aria-hidden />
+        <input
+          value={searchQuery}
+          onChange={(event) => setSearchQuery(event.target.value)}
+          aria-label={t('topbar.searchAria')}
+          placeholder={t('landing.searchPlaceholder')}
+          className="h-11 min-w-0 flex-1 bg-transparent text-base text-ink outline-none placeholder:text-ink-4"
+        />
+        <Button type="submit" size="icon" aria-label={t('common.findSchemes')} className="h-10 w-10 shrink-0 rounded-full">
+          <ArrowRight className="h-4 w-4" />
+        </Button>
+      </form>
+
       <Link
         to="/assistant"
         className="mt-6 flex min-h-24 items-center gap-4 rounded-2xl border border-sanction-edge bg-sanction-tint/50 p-4 transition-colors hover:bg-sanction-tint sm:p-5"
@@ -193,29 +222,26 @@ export const DashboardPage: React.FC = () => {
         open out into the three-column card set once there is width for it.
         Same destinations, same copy, a third of the height.
       */}
-      <ul className="mt-8 grid gap-3 sm:grid-cols-3">
-        {QUICK_PATHS.map(({ to, icon: Icon, key }) => (
-          <li key={to}>
+      <ul className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
+        {QUICK_PATHS.map(({ to, icon: Icon, labelKey }, index) => (
+          <li key={`${to}-${labelKey}`}>
             <Link
               to={to}
-              className="group flex h-full items-center gap-3.5 rounded-lg border border-rule bg-surface p-4 transition-all duration-200 hover:border-sanction-edge hover:shadow-card sm:flex-col sm:items-start sm:gap-0 sm:hover:-translate-y-px"
+              className={`group flex h-full min-h-28 flex-col items-start gap-3 rounded-2xl border p-3.5 transition-all duration-200 hover:-translate-y-px hover:shadow-card sm:p-4 ${[
+                'border-green-100 bg-green-50/80 hover:border-green-200',
+                'border-violet-100 bg-violet-50/80 hover:border-violet-200',
+                'border-blue-100 bg-blue-50/80 hover:border-blue-200',
+                'border-amber-100 bg-amber-50/80 hover:border-amber-200',
+                'border-orange-100 bg-orange-50/80 hover:border-orange-200',
+                'border-teal-100 bg-teal-50/80 hover:border-teal-200'
+              ][index]}`}
             >
-              <Icon
-                className="h-5 w-5 shrink-0 text-ink-3 transition-colors group-hover:text-sanction"
-                strokeWidth={1.6}
-              />
-              <span className="min-w-0 flex-1 sm:flex-none">
-                <span className="block font-display text-[0.9375rem] font-semibold text-ink sm:mt-3">
-                  {t(`dashboard.${key}Title`)}
-                </span>
-                <span className="mt-0.5 block text-[0.8125rem] leading-relaxed text-ink-2 sm:mt-1">
-                  {t(`dashboard.${key}Blurb`)}
-                </span>
+              <span className="grid h-10 w-10 place-items-center rounded-xl bg-white/85 shadow-sm">
+                <Icon className="h-5 w-5 text-sanction" strokeWidth={1.8} />
               </span>
-              <ArrowRight
-                aria-hidden
-                className="h-4 w-4 shrink-0 text-ink-4 transition-colors group-hover:text-sanction sm:hidden"
-              />
+              <span className="font-display text-[0.8125rem] font-semibold leading-snug text-ink sm:text-sm">
+                {t(labelKey)}
+              </span>
             </Link>
           </li>
         ))}
@@ -223,7 +249,7 @@ export const DashboardPage: React.FC = () => {
 
       {/* Recommended for you */}
       {(recommendationsLoading || stateRecommendations.length + centralRecommendations.length > 0) && (
-        <section className="mt-12">
+        <section id="recommendations" className="mt-12 scroll-mt-24">
           <h2 className="register mb-2 flex items-center gap-2 text-sanction">
             <Sparkles className="h-3.5 w-3.5" />
             {t('search.sortBest')}

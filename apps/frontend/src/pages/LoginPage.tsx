@@ -8,6 +8,7 @@ import { Input } from '../components/ui/input';
 import { LanguageSelector } from '../components/ui/LanguageSelector';
 import { cn } from '../lib/utils';
 import { MicButton } from '../voice';
+import { BrandMark } from '../components/BrandMark';
 
 type Method = 'otp' | 'password';
 
@@ -52,13 +53,14 @@ function digitsFromSpeech(transcript: string): string {
   return transcript.toLocaleLowerCase().split(/[\s,.-]+/).map((word) => words[word] ?? '').join('');
 }
 
-export const LoginPage: React.FC = () => {
+export const LoginPage: React.FC<{ mode?: 'signin' | 'signup' }> = ({ mode = 'signin' }) => {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const location = useLocation();
   const {
     requestOtp,
     signInWithOtp,
+    signUpWithOtp,
     signInWithPasskey,
     signInWithPasskeyOnly,
     signUpWithPasskey,
@@ -71,7 +73,10 @@ export const LoginPage: React.FC = () => {
 
   // Where the guest was headed before the door. Set by RequireAuth, and by
   // every call to action on the landing page.
-  const from = (location.state as { from?: string } | null)?.from || '/dashboard';
+  const requestedDestination = (location.state as { from?: string } | null)?.from;
+  const from = requestedDestination && requestedDestination.startsWith('/') && !requestedDestination.startsWith('//') && !/^\/(login|signup)(?:[/?#]|$)/.test(requestedDestination)
+    ? requestedDestination
+    : '/dashboard';
 
   const [method, setMethod] = useState<Method>('otp');
   const [phone, setPhone] = useState('');
@@ -80,7 +85,7 @@ export const LoginPage: React.FC = () => {
   const [savePasskey, setSavePasskey] = useState(false);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [isRegister, setIsRegister] = useState(false);
+  const isRegister = mode === 'signup';
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
@@ -193,7 +198,8 @@ export const LoginPage: React.FC = () => {
           await sendOtp();
           return;
         }
-        await signInWithOtp(phone, otp);
+        if (isRegister) await signUpWithOtp(phone, otp);
+        else await signInWithOtp(phone, otp);
         if (savePasskey) {
           try { await registerPasskey(); setNotice('This phone can now sign in with its fingerprint or screen lock.'); }
           catch { setNotice('Sign-in worked. Passkey setup was not completed; you can try again later.'); }
@@ -223,17 +229,16 @@ export const LoginPage: React.FC = () => {
   };
 
   return (
-    <div className="min-h-screen bg-paper lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(0,26rem)]">
+    <div className="min-h-screen bg-paper px-4 py-4 sm:px-6 sm:py-8">
+      <div className="mx-auto grid min-h-[calc(100dvh-4rem)] w-full max-w-6xl overflow-hidden rounded-3xl border border-rule bg-white shadow-[0_14px_44px_rgba(17,25,54,0.08)] lg:grid-cols-[minmax(0,1fr)_minmax(0,26rem)]">
       {/* ---- Form side ---- */}
-      <div className="flex min-h-screen flex-col px-4 py-6 sm:px-8 lg:px-14">
+      <div className="flex min-w-0 flex-col px-4 py-5 sm:px-8 sm:py-7 lg:px-12 lg:py-9">
         <div className="flex items-center justify-between gap-3">
           <Link
             to="/"
             className="tap-target flex items-center gap-2.5 rounded outline-none focus-visible:ring-2 focus-visible:ring-sanction/60"
           >
-            <span className="grid h-9 w-9 place-items-center rounded-md bg-sanction font-display text-[0.9375rem] font-bold text-white shadow-card">
-              BA
-            </span>
+            <BrandMark />
             <span className="font-display text-[0.9375rem] font-semibold text-ink">
               {t('common.appName')}
             </span>
@@ -241,13 +246,15 @@ export const LoginPage: React.FC = () => {
           <LanguageSelector className="w-auto xs:w-[9.5rem]" />
         </div>
 
-        <div className="flex flex-1 items-center justify-center py-10">
+        <div className="flex flex-1 items-center justify-center py-8 sm:py-10">
           <div className="w-full max-w-sm">
-            <p className="register mb-2">{t('login.eyebrow')}</p>
+            <p className="register mb-2">{isRegister ? t('login.createAccountBtn') : t('login.eyebrow')}</p>
             <h1 className="font-display text-[1.75rem] font-semibold leading-tight tracking-[-0.02em]">
-              {t('login.title')}
+              {isRegister ? t('login.createAccountBtn') : t('login.title')}
             </h1>
-            <p className="mt-2 text-[0.9375rem] leading-relaxed text-ink-2">{t('login.desc')}</p>
+            <p className="mt-2 text-[0.9375rem] leading-relaxed text-ink-2">
+              {t(isRegister ? 'login.signupDesc' : 'login.desc')}
+            </p>
 
             {/* Method switch — irrelevant while resetting a password */}
             <div
@@ -291,12 +298,15 @@ export const LoginPage: React.FC = () => {
             <form onSubmit={submit} className="mt-5 space-y-4">
               {resetStage === 'off' && method === 'otp' && !otpSent && (
                 <div className="space-y-2">
-                  <Button type="button" variant="outline" className="w-full" disabled={busy} onClick={() => void enterWithPasskey(false)}>
-                    <Fingerprint className="h-4 w-4" /> {t('login.passkeySignIn', 'Sign in with fingerprint or screen lock')}
-                  </Button>
-                  <Button type="button" variant="outline" className="w-full" disabled={busy} onClick={() => void enterWithPasskey(true)}>
-                    <Fingerprint className="h-4 w-4" /> {t('login.passkeySignUp', 'Create account with fingerprint or screen lock')}
-                  </Button>
+                  {!isRegister ? (
+                    <Button type="button" variant="outline" className="w-full" disabled={busy} onClick={() => void enterWithPasskey(false)}>
+                      <Fingerprint className="h-4 w-4" /> {t('login.passkeySignIn', 'Sign in with fingerprint or screen lock')}
+                    </Button>
+                  ) : (
+                    <Button type="button" variant="outline" className="w-full" disabled={busy} onClick={() => void enterWithPasskey(true)}>
+                      <Fingerprint className="h-4 w-4" /> {t('login.passkeySignUp', 'Create account with fingerprint or screen lock')}
+                    </Button>
+                  )}
                   <p className="text-center text-xs text-ink-3">{t('login.passkeyHelp', 'Your phone verifies you. BharatAssist never sees your fingerprint or unlock pattern.')}</p>
                 </div>
               )}
@@ -476,8 +486,8 @@ export const LoginPage: React.FC = () => {
                       {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                     </button>
                   </div>
-                  <div className="flex justify-between gap-3">
-                    <button
+                  <div className="flex justify-end gap-3">
+                    {!isRegister && <button
                       type="button"
                       onClick={() => {
                         setResetStage('request');
@@ -488,14 +498,7 @@ export const LoginPage: React.FC = () => {
                       className="text-[0.8125rem] text-ink-2 underline-offset-4 hover:underline"
                     >
                       {t('login.forgotPassword')}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setIsRegister(!isRegister)}
-                      className="text-[0.8125rem] text-sanction underline-offset-4 hover:underline"
-                    >
-                      {isRegister ? t('login.haveAccountSignIn') : t('login.noAccountCreate')}
-                    </button>
+                    </button>}
                   </div>
                 </>
               )}
@@ -524,12 +527,24 @@ export const LoginPage: React.FC = () => {
                   ? t('login.setNewPassword')
                   : method === 'password'
                     ? (isRegister ? t('login.createAccountBtn') : t('common.signIn'))
-                    : (otpSent ? t('common.signIn') : t('login.sendCode'))}
+                    : (otpSent ? (isRegister ? t('login.createAccountBtn') : t('common.signIn')) : t('login.sendCode'))}
                 {!busy && <ArrowRight className="h-4 w-4" />}
               </Button>
             </form>
 
             <p className="mt-6 text-[0.8125rem] leading-relaxed text-ink-3">{t('login.privacy')}</p>
+
+            <p className="mt-5 text-center text-[0.875rem] text-ink-2">
+              {isRegister ? (
+                <Link to="/login" state={location.state} className="font-semibold text-sanction underline-offset-4 hover:underline">
+                  {t('login.haveAccountSignIn')}
+                </Link>
+              ) : (
+                <Link to="/signup" state={location.state} className="font-semibold text-sanction underline-offset-4 hover:underline">
+                  {t('login.noAccountCreate')}
+                </Link>
+              )}
+            </p>
 
             <Link
               to="/"
@@ -543,7 +558,7 @@ export const LoginPage: React.FC = () => {
       </div>
 
       {/* ---- What an account adds ---- */}
-      <aside className="hidden border-l border-rule bg-surface lg:flex lg:flex-col lg:justify-center lg:px-12">
+      <aside className="hidden border-l border-rule bg-sanction-tint/35 px-10 lg:flex lg:flex-col lg:justify-center lg:px-12">
         <p className="register mb-2">{t('login.asideEyebrow')}</p>
         <h2 className="font-display text-xl font-semibold leading-snug tracking-[-0.015em]">
           {t('login.asideTitle')}
@@ -564,6 +579,7 @@ export const LoginPage: React.FC = () => {
           {t('login.asideFoot')}
         </p>
       </aside>
+      </div>
     </div>
   );
 };

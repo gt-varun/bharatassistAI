@@ -7,7 +7,7 @@ import { cn } from '../../lib/utils';
  * thing: who issued a scheme, whether it is open, whether the record is old.
  */
 const badgeVariants = cva(
-  'inline-flex items-center gap-1.5 rounded border px-2 py-0.5 font-mono text-micro uppercase tracking-[0.07em] font-medium select-none',
+  'inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 font-sans text-xs font-semibold leading-4 tracking-normal select-none',
   {
     variants: {
       variant: {

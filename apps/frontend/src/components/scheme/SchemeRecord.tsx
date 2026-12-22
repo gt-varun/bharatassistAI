@@ -106,7 +106,7 @@ export const SchemeRecord: React.FC<SchemeRecordProps> = ({
           </p>
         )}
 
-        <h3 className="mt-3 font-display text-[1.0625rem] font-semibold leading-snug tracking-[-0.012em]">
+        <h3 className="mt-3 font-display text-[1.0625rem] font-semibold leading-snug tracking-[-0.015em]">
           <Link
             to={href}
             className="text-ink decoration-sanction/40 underline-offset-4 outline-none transition-colors hover:text-sanction hover:underline focus-visible:text-sanction focus-visible:underline"
@@ -115,7 +115,7 @@ export const SchemeRecord: React.FC<SchemeRecordProps> = ({
           </Link>
         </h3>
 
-        <p className="mt-1.5 line-clamp-2 text-[0.875rem] leading-relaxed text-ink-2 text-pretty">
+        <p className="mt-1.5 line-clamp-2 text-[0.9375rem] leading-6 text-ink-2 text-pretty">
           {localizedDescription || scheme.shortDescription || scheme.fullDescription}
         </p>
 
@@ -148,15 +148,15 @@ export const SchemeRecord: React.FC<SchemeRecordProps> = ({
         <dl className="mt-4 flex flex-wrap items-baseline gap-x-6 gap-y-2">
           <div className="min-w-0">
             <dt className="register">{t('record.youReceive')}</dt>
-            <dd className="mt-0.5 text-[0.9375rem] font-semibold text-ink">
+            <dd className="mt-0.5 text-[0.9375rem] font-medium leading-6 text-ink">
               {localizedBenefit || scheme.benefitSummary || t(benefitLabelKey(scheme.benefitType))}
             </dd>
           </div>
           {scheme.targetSegments?.length > 0 && (
             <div className="min-w-0">
               <dt className="register">{t('record.forWhom')}</dt>
-              <dd className="mt-0.5 text-[0.9375rem] text-ink-2">
-                {scheme.targetSegments.map((s) => t(segmentLabelKey(s))).join(', ')}
+              <dd className="mt-0.5 text-[0.9375rem] leading-6 text-ink-2">
+                {scheme.targetSegments.map((s) => t(segmentLabelKey(s), { defaultValue: s.replace(/[_-]+/g, ' ').replace(/\b\w/g, (letter) => letter.toUpperCase()) })).join(', ')}
               </dd>
             </div>
           )}

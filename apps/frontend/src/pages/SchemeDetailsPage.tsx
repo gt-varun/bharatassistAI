@@ -583,7 +583,7 @@ export const SchemeDetailsPage: React.FC = () => {
                 </Link>
               </Button>
               <Button variant="outline" size="sm" asChild>
-                <Link to={`/assistant?scheme=${scheme.slug}`}>
+                <Link to={`/assistant?scheme=${scheme.slug}&explain=1`}>
                   <Sparkles className="h-4 w-4 text-ink-3" />
                   {t('schemeDetails.explainSimpler')}
                 </Link>

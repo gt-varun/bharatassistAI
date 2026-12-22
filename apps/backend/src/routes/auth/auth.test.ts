@@ -69,7 +69,7 @@ describe('Auth Routes', () => {
 
       const res = await request(app)
         .post('/api/auth/otp/verify')
-        .send({ phone: '9876543210', otp: '123456', preferredLanguage: 'hi' });
+        .send({ phone: '9876543210', otp: '123456', intent: 'signin', preferredLanguage: 'hi' });
 
       expect(res.status).toBe(200);
       expect(res.body.success).toBe(true);
@@ -92,7 +92,7 @@ describe('Auth Routes', () => {
 
       const res = await request(app)
         .post('/api/auth/otp/verify')
-        .send({ phone: '9876543210', otp: '123456', preferredLanguage: 'hi' });
+        .send({ phone: '9876543210', otp: '123456', intent: 'signup', preferredLanguage: 'hi' });
 
       expect(res.status).toBe(200);
       expect(UserModel.create).toHaveBeenCalledWith({
@@ -101,6 +101,32 @@ describe('Auth Routes', () => {
         refreshTokenVersion: 0
       });
       expect(res.body.data.user.preferredLanguage).toBe('hi');
+    });
+
+    it('does not create a new account from the sign-in route', async () => {
+      vi.mocked(otpService.verifyOtp).mockResolvedValue(true);
+      vi.mocked(UserModel.findOne).mockResolvedValue(null);
+
+      const res = await request(app)
+        .post('/api/auth/otp/verify')
+        .send({ phone: '9876543210', otp: '123456', intent: 'signin' });
+
+      expect(res.status).toBe(404);
+      expect(res.body.error.code).toBe('ACCOUNT_NOT_FOUND');
+      expect(UserModel.create).not.toHaveBeenCalled();
+    });
+
+    it('does not create a duplicate phone account from the sign-up route', async () => {
+      vi.mocked(otpService.verifyOtp).mockResolvedValue(true);
+      vi.mocked(UserModel.findOne).mockResolvedValue({ phone: '+919876543210' } as any);
+
+      const res = await request(app)
+        .post('/api/auth/otp/verify')
+        .send({ phone: '9876543210', otp: '123456', intent: 'signup' });
+
+      expect(res.status).toBe(409);
+      expect(res.body.error.code).toBe('ACCOUNT_EXISTS');
+      expect(UserModel.create).not.toHaveBeenCalled();
     });
 
     it('fails when OTP is invalid', async () => {

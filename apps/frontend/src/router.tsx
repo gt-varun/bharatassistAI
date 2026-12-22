@@ -1,15 +1,27 @@
-import { Suspense } from 'react';
+import { Suspense, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { createBrowserRouter, Navigate, Outlet, useLocation } from 'react-router-dom';
 import { AppShell } from './components/layout/AppShell';
 import { RequireAuth } from './auth/RequireAuth';
 import { lazyWithRetry } from './lib/lazyWithRetry';
 import { OnboardingGate } from './onboarding';
+import { useAuth } from './auth/AuthContext';
 
 // Public entry points and onboarding stay outside the shell, so each gets
 // its own Suspense boundary rather than sharing AppShell's.
 const LandingPage = lazyWithRetry(() => import('./pages/LandingPage').then((m) => ({ default: m.LandingPage })));
 const LoginPage = lazyWithRetry(() => import('./pages/LoginPage').then((m) => ({ default: m.LoginPage })));
+
+function GuestOnly({ children }: { children: ReactNode }) {
+  const { isAuthenticated } = useAuth();
+  const location = useLocation();
+  const requested = (location.state as { from?: string } | null)?.from;
+  const destination = requested && requested.startsWith('/') && !requested.startsWith('//') && !/^\/(login|signup)(?:[/?#]|$)/.test(requested)
+    ? requested
+    : '/dashboard';
+
+  return isAuthenticated ? <Navigate to={destination} replace /> : <>{children}</>;
+}
 const OnboardingPage = lazyWithRetry(() => import('./onboarding').then((m) => ({ default: m.OnboardingPage })));
 const AiOnboardingPage = lazyWithRetry(() =>
   import('./onboarding').then((m) => ({ default: m.AiOnboardingPage }))
@@ -82,9 +94,21 @@ export const router = createBrowserRouter([
   {
     path: '/login',
     element: (
-      <Suspense fallback={<RouteFallback />}>
-        <LoginPage />
-      </Suspense>
+      <GuestOnly>
+        <Suspense fallback={<RouteFallback />}>
+          <LoginPage mode="signin" />
+        </Suspense>
+      </GuestOnly>
+    )
+  },
+  {
+    path: '/signup',
+    element: (
+      <GuestOnly>
+        <Suspense fallback={<RouteFallback />}>
+          <LoginPage mode="signup" />
+        </Suspense>
+      </GuestOnly>
     )
   },
 

@@ -13,6 +13,7 @@ describe('LandingPage Component Tests', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     localStorage.setItem('bharatassist_interaction_mode', 'typing');
+    localStorage.setItem('bharatassist_access_setup_completed', '1');
     queryClient = new QueryClient({
       defaultOptions: {
         queries: { retry: false },
@@ -55,7 +56,7 @@ describe('LandingPage Component Tests', () => {
     }
   ];
 
-  it('renders hero title, search bar, and primary call-to-actions', async () => {
+  it('renders the refreshed hero, search, and primary call-to-actions', async () => {
     vi.spyOn(apiClient, 'get').mockImplementation(async (url: string) => {
       if (url.includes('/schemes/categories')) {
         return { data: { success: true, data: mockCategoriesData } };
@@ -69,17 +70,15 @@ describe('LandingPage Component Tests', () => {
     renderWithProviders();
 
     // Value proposition hero title
-    expect(screen.getByText(/Tell us your situation/i)).toBeDefined();
-    expect(screen.getByText(/We'll find the schemes you can claim/i)).toBeDefined();
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toMatch(/Your personal guide to government schemes/i);
 
     // Primary search action
     expect(screen.getAllByRole('button', { name: /Find schemes/i }).length).toBeGreaterThan(0);
 
-    // Segment shortcuts and 3-question quick match CTA
-    expect(screen.getAllByText(/Answer 3 questions/i).length).toBeGreaterThan(0);
+    expect(screen.getByRole('button', { name: /Check your eligibility/i })).toBeDefined();
   });
 
-  it('renders live index metrics and target segment shortcut tiles', async () => {
+  it('renders recent schemes and audience shortcut tiles', async () => {
     vi.spyOn(apiClient, 'get').mockImplementation(async (url: string) => {
       if (url.includes('/schemes/categories')) {
         return { data: { success: true, data: mockCategoriesData } };
@@ -96,9 +95,8 @@ describe('LandingPage Component Tests', () => {
       expect(screen.getByText('PM-KISAN Samman Nidhi')).toBeDefined();
     });
 
-    // Central & state scheme counts
-    expect(screen.getByText('10')).toBeDefined();
-    expect(screen.getByText('25')).toBeDefined();
+    expect(screen.getByRole('button', { name: /Student/i })).toBeDefined();
+    expect(screen.getByRole('button', { name: /Farmer/i })).toBeDefined();
   });
 
   it('opens quick match dialog when 3 questions button is clicked', async () => {
@@ -108,8 +106,7 @@ describe('LandingPage Component Tests', () => {
 
     renderWithProviders();
 
-    const quickMatchBtns = screen.getAllByRole('button', { name: /Answer 3 questions/i });
-    fireEvent.click(quickMatchBtns[0]);
+    fireEvent.click(screen.getByRole('button', { name: /Check your eligibility/i }));
 
     await waitFor(() => {
       expect(screen.getByText(/Which state do you live in\?/i)).toBeDefined();

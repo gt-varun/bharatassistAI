@@ -1,10 +1,9 @@
-import React, { useMemo, useState } from 'react';
+import React, { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import {
   ArrowRight,
-  LayoutGrid,
   ListChecks,
   Mic,
   Search,
@@ -22,7 +21,6 @@ import { Button } from '../components/ui/button';
 import { Skeleton } from '../components/ui/skeleton';
 import { SEGMENTS, BENEFIT_TYPES } from '../lib/taxonomy';
 import { ALL_LANGUAGES } from '../i18n/config';
-import { formatDate } from '../lib/format';
 import { AccessModePrompt } from '../components/access/AccessModePrompt';
 
 /** The journey is a real sequence, so it is numbered. */
@@ -31,7 +29,7 @@ const STEP_KEYS = ['step1', 'step2', 'step3', 'step4'];
 const FAQ_KEYS = ['faq1', 'faq2', 'faq3', 'faq4', 'faq5', 'faq6'];
 
 export const LandingPage: React.FC = () => {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
   const navigate = useNavigate();
   const [query, setQuery] = useState('');
   const [quickMatchOpen, setQuickMatchOpen] = useState(false);
@@ -44,35 +42,6 @@ export const LandingPage: React.FC = () => {
     },
     staleTime: 5 * 60 * 1000
   });
-
-  const { data: counts } = useQuery<{
-    segments: Record<string, number>;
-    levels: Record<string, number>;
-    states: Record<string, number>;
-  }>({
-    queryKey: ['landing-counts'],
-    queryFn: async () => {
-      const res = await apiClient.get('/schemes/categories');
-      return res.data?.data ?? { segments: {}, levels: {}, states: {} };
-    },
-    staleTime: 5 * 60 * 1000
-  });
-
-  const totals = useMemo(() => {
-    const levels = counts?.levels ?? {};
-    const central = levels.central ?? 0;
-    const state = levels.state ?? 0;
-    return { total: central + state, states: Object.keys(counts?.states ?? {}).length };
-  }, [counts]);
-
-  // The register's own freshness, taken from the records themselves.
-  const lastVerified = useMemo(() => {
-    if (!recent?.length) return null;
-    return recent.reduce<string | Date | null>((latest, s) => {
-      if (!latest) return s.lastVerifiedAt;
-      return new Date(s.lastVerifiedAt) > new Date(latest) ? s.lastVerifiedAt : latest;
-    }, null);
-  }, [recent]);
 
   // Scheme discovery is public. Account-specific actions prompt for sign-in
   // only when the visitor chooses to save or manage personal information.
@@ -91,128 +60,91 @@ export const LandingPage: React.FC = () => {
       <PublicHeader />
 
       <main id="main" className="flex-1">
-        {/* ---------------- Hero: the front desk of the register --------- */}
-        <section className="relative overflow-hidden">
-          <div aria-hidden className="paper-grid paper-fade absolute inset-0 -z-10" />
-
-          <div className="mx-auto grid w-full max-w-6xl grid-cols-1 items-center gap-8 px-4 pb-12 pt-9 sm:gap-10 sm:px-6 sm:pb-16 sm:pt-14 lg:grid-cols-[minmax(0,1.1fr)_minmax(18rem,0.9fr)] lg:gap-12 lg:px-8 lg:py-16">
-            <div className="stagger min-w-0 max-w-3xl">
-              <p className="register-strong flex flex-wrap items-center gap-x-2 gap-y-1">
-                <span className="inline-block h-1.5 w-1.5 rounded-full bg-sanction" />
-                {t('landing.eyebrow')}
-              </p>
-
-              <h1 className="mt-4 text-balance font-display text-[2rem] font-semibold leading-[1.1] tracking-[-0.03em] text-ink sm:mt-5 sm:text-[3.25rem]">
-                {t('landing.titleLine1')}
-                <br />
-                <span className="text-sanction">{t('landing.titleLine2')}</span>
-              </h1>
-
-              <p className="mt-4 max-w-xl text-pretty text-base leading-relaxed text-ink-2 sm:mt-5 sm:text-[1.0625rem]">
-                {t('landing.desc')}
-              </p>
-
-              {/* The hero object: one field, plain language. */}
-              <form onSubmit={runSearch} className="mt-6 sm:mt-8" role="search">
-                <label htmlFor="hero-search" className="sr-only">
-                  {t('landing.searchLabel')}
-                </label>
-                <div className="flex min-w-0 flex-col gap-2 rounded-xl border border-rule-strong bg-surface p-2 shadow-card transition-[border-color,box-shadow] focus-within:border-sanction focus-within:shadow-focus sm:flex-row sm:items-center">
-                  <div className="relative flex min-w-0 flex-1 items-center">
-                    <Search className="pointer-events-none absolute left-3 h-[1.15rem] w-[1.15rem] text-ink-4" />
-                    <input
-                      id="hero-search"
-                      value={query}
-                      onChange={(e) => setQuery(e.target.value)}
-                      className="h-12 w-full bg-transparent pl-10 pr-3 text-[1rem] text-ink outline-none placeholder:text-ink-4"
-                      placeholder={t('landing.searchPlaceholder')}
-                      autoComplete="off"
-                    />
-                  </div>
-                  <Button type="submit" size="lg" className="w-full shrink-0 sm:w-auto">
+        {/* Familiar landing-page choices are prominent before the register detail. */}
+        <section id="home" className="relative overflow-hidden bg-[#fffdf7]">
+          <div aria-hidden className="pointer-events-none absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-orange-400 via-white to-green-600" />
+          <div className="mx-auto w-full max-w-6xl px-4 pb-8 pt-7 sm:px-6 sm:pb-12 sm:pt-10 lg:px-8">
+            <div className="grid min-w-0 overflow-hidden rounded-[1.5rem] border border-[#e7e4dc] bg-white shadow-[0_12px_42px_rgba(24,39,34,0.08)] lg:grid-cols-[minmax(0,1fr)_minmax(20rem,0.92fr)]">
+              <div className="relative z-10 flex min-w-0 flex-col justify-center p-5 sm:p-8 lg:p-11">
+                <p className="register-strong flex items-center gap-2 text-sanction">
+                  <span aria-hidden className="h-2 w-2 rounded-full bg-sanction" />
+                  {t('landing.eyebrow')}
+                </p>
+                <h1 className="mt-3 max-w-xl text-balance font-display text-[2rem] font-bold leading-[1.1] tracking-[-0.035em] text-ink sm:text-[2.4rem] lg:text-[2.7rem]">
+                  {t('landing.titleLine1')} <span className="text-sanction">{t('landing.titleLine2')}</span>
+                </h1>
+                <p className="mt-4 max-w-lg text-pretty text-[0.975rem] leading-relaxed text-ink-2 sm:text-[1.0625rem]">
+                  {t('landing.desc')}
+                </p>
+                <div className="mt-6 flex flex-wrap gap-3">
+                  <Button size="lg" onClick={() => enter('/search')} className="rounded-full bg-[#07583f] hover:bg-[#064a35]">
+                    <Search className="h-4 w-4" />
                     {t('common.findSchemes')}
-                    <ArrowRight className="h-4 w-4" />
+                  </Button>
+                  <Button variant="outline" size="lg" asChild className="rounded-full border-rule-strong">
+                    <Link to="/assistant">
+                      <Mic className="h-4 w-4 text-sanction" />
+                      {t('assistant.eyebrow')}
+                    </Link>
                   </Button>
                 </div>
-                <p className="mt-2 register">{t('landing.freeNote')}</p>
-              </form>
-
-              <div className="mt-4 flex min-w-0 flex-wrap items-center gap-2">
-                <span className="register">{t('landing.orStartHere')}</span>
-                <Button variant="outline" size="sm" onClick={() => setQuickMatchOpen(true)}>
-                  <ListChecks className="h-4 w-4 text-ink-3" />
-                  {t('landing.answer3')}
-                </Button>
-                <Button variant="outline" size="sm" asChild>
-                  <a href="#who">
-                    <LayoutGrid className="h-4 w-4 text-ink-3" />
-                    {t('nav.categories')}
-                  </a>
-                </Button>
-                <Button variant="outline" size="sm" asChild>
-                  <Link to="/assistant">
-                    <Mic className="h-4 w-4 text-ink-3" />
-                    {t('assistant.eyebrow')}
-                  </Link>
-                </Button>
               </div>
-            </div>
-
-            <aside className="min-w-0 animate-rise-in">
-              <figure className="relative overflow-hidden rounded-2xl border border-rule bg-surface shadow-card">
+              <figure className="relative min-h-48 overflow-hidden bg-[#e7eee6] sm:min-h-64 lg:min-h-[25rem]">
                 <img
                   src="/images/family-scheme-guide.webp"
                   alt={t('landing.familyImageAlt')}
-                  className="aspect-[16/9] w-full object-cover object-[67%_center] sm:aspect-[1.6/1]"
+                  className="absolute inset-0 h-full w-full object-cover object-[62%_center]"
                   width="1774"
                   height="887"
                   decoding="async"
                 />
-                <figcaption className="border-t border-rule bg-surface px-4 py-3 text-sm leading-relaxed text-ink-2 sm:px-5">
+                <div aria-hidden className="absolute inset-0 bg-gradient-to-t from-[#103d31]/30 via-transparent to-transparent lg:bg-gradient-to-l lg:from-transparent lg:via-transparent lg:to-white/15" />
+                <figcaption className="absolute inset-x-3 bottom-3 rounded-xl border border-white/70 bg-white/90 px-3.5 py-2.5 text-xs leading-relaxed text-ink shadow-card backdrop-blur sm:inset-x-auto sm:right-4 sm:max-w-[18rem] sm:text-sm">
                   {t('landing.familyImageCaption')}
                 </figcaption>
               </figure>
-              <div className="mt-3 rounded-xl border border-rule bg-surface px-4 py-3 sm:px-5">
-                <p className="register mb-2">{t('landing.indexTitle')}</p>
-              <dl className="grid grid-cols-2 gap-x-5 divide-x-0 divide-y divide-rule sm:grid-cols-4 sm:gap-3 sm:divide-y-0">
-                <div className="flex items-baseline justify-between gap-3 py-2.5">
-                  <dt className="flex items-center gap-2 text-[0.875rem] text-ink-2">
-                    <span aria-hidden className="h-3 w-[3px] rounded-full bg-central" />
-                    {t('landing.centralOrders')}
-                  </dt>
-                  <dd className="font-display text-[1.0625rem] font-semibold text-ink">
-                    {counts?.levels?.central ?? '—'}
-                  </dd>
-                </div>
-                <div className="flex items-baseline justify-between gap-3 py-2.5">
-                  <dt className="flex items-center gap-2 text-[0.875rem] text-ink-2">
-                    <span aria-hidden className="h-3 w-[3px] rounded-full bg-state" />
-                    {t('landing.stateOrders')}
-                  </dt>
-                  <dd className="font-display text-[1.0625rem] font-semibold text-ink">
-                    {counts?.levels?.state ?? '—'}
-                  </dd>
-                </div>
-                <div className="flex items-baseline justify-between gap-3 py-2.5">
-                  <dt className="text-[0.875rem] text-ink-2">{t('landing.statesCovered')}</dt>
-                  <dd className="font-display text-[1.0625rem] font-semibold text-ink">
-                    {totals.states || '—'}
-                  </dd>
-                </div>
-                <div className="flex items-baseline justify-between gap-3 py-2.5">
-                  <dt className="text-[0.875rem] text-ink-2">{t('landing.navLanguages')}</dt>
-                  <dd className="font-display text-[1.0625rem] font-semibold text-ink">
-                    {ALL_LANGUAGES.length}
-                  </dd>
-                </div>
-              </dl>
-              <p className="hair-top mt-1 pt-3 register">
-                {lastVerified
-                  ? t('landing.lastVerified', { date: formatDate(lastVerified, i18n.language) })
-                  : t('landing.awaitingConnection')}
-              </p>
+            </div>
+
+            <form onSubmit={runSearch} className="mx-auto mt-5 max-w-3xl" role="search">
+              <label htmlFor="hero-search" className="sr-only">{t('landing.searchLabel')}</label>
+              <div className="flex min-w-0 items-center gap-2 rounded-full border border-rule bg-white p-1.5 pl-4 shadow-[0_5px_20px_rgba(24,39,34,0.07)] focus-within:border-sanction focus-within:ring-2 focus-within:ring-sanction/15">
+                <Search className="h-5 w-5 shrink-0 text-ink-3" aria-hidden />
+                <input
+                  id="hero-search"
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
+                  className="h-11 min-w-0 flex-1 bg-transparent text-[0.9375rem] text-ink outline-none placeholder:text-ink-4 sm:text-base"
+                  placeholder={t('landing.searchPlaceholder')}
+                  autoComplete="off"
+                />
+                <Button type="submit" size="icon" aria-label={t('common.findSchemes')} className="h-10 w-10 shrink-0 rounded-full bg-[#07583f] hover:bg-[#064a35]">
+                  <ArrowRight className="h-4 w-4" />
+                </Button>
               </div>
-            </aside>
+            </form>
+
+            <div className="mt-5 grid grid-cols-2 gap-2 sm:grid-cols-4 sm:gap-3 lg:grid-cols-5">
+              <button type="button" onClick={() => setQuickMatchOpen(true)} className="flex min-h-16 items-center gap-2 rounded-xl border border-rule bg-white px-3 py-2.5 text-left transition hover:border-sanction-edge hover:bg-sanction-tint/40">
+                <Search className="h-5 w-5 shrink-0 text-[#16834d]" />
+                <span className="text-xs font-semibold text-ink sm:text-sm">{t('common.findSchemes')}</span>
+              </button>
+              <button type="button" onClick={() => setQuickMatchOpen(true)} className="flex min-h-16 items-center gap-2 rounded-xl border border-rule bg-white px-3 py-2.5 text-left transition hover:border-sanction-edge hover:bg-sanction-tint/40">
+                <ShieldCheck className="h-5 w-5 shrink-0 text-indigo-600" />
+                <span className="text-xs font-semibold text-ink sm:text-sm">{t('eligibility.ui.eyebrow')}</span>
+              </button>
+              <button type="button" onClick={() => enter('/dashboard')} className="flex min-h-16 items-center gap-2 rounded-xl border border-rule bg-white px-3 py-2.5 text-left transition hover:border-sanction-edge hover:bg-sanction-tint/40">
+                <FileText className="h-5 w-5 shrink-0 text-blue-600" />
+                <span className="text-xs font-semibold text-ink sm:text-sm">{t('nav.documents')}</span>
+              </button>
+              <button type="button" onClick={() => enter('/search')} className="flex min-h-16 items-center gap-2 rounded-xl border border-rule bg-white px-3 py-2.5 text-left transition hover:border-sanction-edge hover:bg-sanction-tint/40">
+                <ListChecks className="h-5 w-5 shrink-0 text-orange-600" />
+                <span className="text-xs font-semibold text-ink sm:text-sm">{t('schemeDetails.howToApply')}</span>
+              </button>
+              <Link to="/assistant" className="col-span-2 flex min-h-16 items-center gap-2 rounded-xl border border-[#07583f] bg-[#07583f] px-3 py-2.5 text-left text-white transition hover:bg-[#064a35] sm:col-span-4 lg:col-span-1">
+                <Mic className="h-5 w-5 shrink-0" />
+                <span className="text-xs font-semibold sm:text-sm">{t('assistant.title')}</span>
+              </Link>
+            </div>
           </div>
         </section>
 
@@ -235,31 +167,34 @@ export const LandingPage: React.FC = () => {
               </button>
             </div>
 
-            <ul className="mt-7 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
+            <ul className="mt-6 grid grid-cols-2 gap-2.5 sm:grid-cols-4 sm:gap-3">
               {SEGMENTS.map((segment) => {
                 const Icon = segment.icon;
-                const count = counts?.segments?.[segment.slug];
                 return (
                   <li key={segment.slug}>
                     <button
                       type="button"
                       onClick={() => enter(`/categories/${segment.slug}`)}
-                      className="group flex h-full w-full flex-col rounded-lg border border-rule bg-surface p-4 text-left transition-all duration-200 hover:-translate-y-px hover:border-sanction-edge hover:bg-sanction-tint/40 hover:shadow-card"
+                      className={`group flex min-h-[4.75rem] h-full w-full items-center gap-2.5 rounded-xl border p-3 text-left transition-all duration-200 hover:-translate-y-px hover:shadow-card sm:gap-3 sm:p-3.5 ${[
+                        'border-green-100 bg-green-50/80 hover:border-green-200',
+                        'border-blue-100 bg-blue-50/80 hover:border-blue-200',
+                        'border-orange-100 bg-orange-50/80 hover:border-orange-200',
+                        'border-violet-100 bg-violet-50/80 hover:border-violet-200',
+                        'border-pink-100 bg-pink-50/80 hover:border-pink-200',
+                        'border-purple-100 bg-purple-50/80 hover:border-purple-200',
+                        'border-amber-100 bg-amber-50/80 hover:border-amber-200'
+                      ][SEGMENTS.indexOf(segment) % 7]}`}
                     >
-                      <span className="flex items-center justify-between">
+                      <span className="grid h-10 w-10 shrink-0 place-items-center rounded-lg bg-white/80 shadow-sm">
                         <Icon
-                          className="h-5 w-5 text-ink-3 transition-colors group-hover:text-sanction"
+                          className="h-5 w-5 text-sanction transition-colors"
                           strokeWidth={1.6}
                         />
-                        {typeof count === 'number' && (
-                          <span className="font-mono text-micro text-ink-4">{count}</span>
-                        )}
                       </span>
-                      <span className="mt-3 font-display text-[0.9375rem] font-semibold text-ink">
-                        {t(segment.labelKey)}
-                      </span>
-                      <span className="mt-1 text-[0.8125rem] leading-relaxed text-ink-3">
-                        {t(segment.blurbKey)}
+                      <span className="min-w-0 flex-1">
+                        <span className="block font-display text-[0.8125rem] font-semibold leading-snug text-ink sm:text-[0.875rem]">
+                          {t(segment.labelKey)}
+                        </span>
                       </span>
                     </button>
                   </li>

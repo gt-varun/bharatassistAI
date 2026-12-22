@@ -9,6 +9,7 @@ import { AssistantWidget } from '../assistant/AssistantWidget';
 import { registerBackInterceptor } from '../../native/backButton';
 import { AccessModePrompt } from '../access/AccessModePrompt';
 import { requestInteractionModeChange, useInteractionMode } from '../../access/interactionMode';
+import { BrandMark } from '../BrandMark';
 
 /**
  * The signed-in shell, in two shapes for one set of routes.
@@ -94,23 +95,17 @@ export const AppShell: React.FC = () => {
 
       <div className="flex min-w-0 flex-1 flex-col">
         <header
-          className="sticky top-0 z-30 border-b border-rule bg-paper/85 pt-safe-t
+          className="sticky top-0 z-30 border-b border-rule bg-white/95 pt-safe-t
                      pl-safe-l pr-safe-r backdrop-blur-md"
         >
-          <div className="flex h-14 min-w-0 items-center gap-2 px-3 sm:gap-3 sm:px-6">
+          <div className="flex h-14 min-w-0 items-center gap-2 px-3 sm:h-16 sm:gap-3 sm:px-6">
             {/*
               Phones: an identity bar. Search is a bottom tab and the rest of
               the rail is behind "More", so repeating either here would be a
               second navigation system for the same destinations.
             */}
             <div className="flex min-w-0 items-center gap-2.5 lg:hidden">
-              <span
-                aria-hidden
-                className="grid h-8 w-8 shrink-0 place-items-center rounded-md bg-sanction
-                           font-display text-[0.8125rem] font-bold text-white shadow-card"
-              >
-                BA
-              </span>
+              <BrandMark />
               <span className="min-w-0">
                 <span className="block truncate font-display text-[0.9375rem] font-semibold leading-tight text-ink">
                   {t('common.appName')}
@@ -133,7 +128,7 @@ export const AppShell: React.FC = () => {
                 type="search"
                 aria-label={t('topbar.searchAria')}
                 placeholder={t('topbar.searchPlaceholder')}
-                className="h-9 w-full rounded-md border border-rule-strong bg-surface pl-9 pr-14 text-[0.875rem] text-ink transition-[border-color,box-shadow] placeholder:text-ink-4 focus:border-sanction focus:outline-none focus:ring-4 focus:ring-sanction/12"
+                className="h-11 w-full rounded-full border border-rule bg-paper pl-9 pr-14 text-[0.875rem] text-ink transition-[border-color,box-shadow] placeholder:text-ink-4 focus:border-sanction focus:bg-white focus:outline-none focus:ring-4 focus:ring-sanction/12"
               />
               <kbd className="pointer-events-none absolute right-2.5 top-1/2 hidden -translate-y-1/2 rounded border border-rule bg-surface-sunk px-1.5 py-0.5 font-mono text-micro text-ink-4 sm:block">
                 ⌘K

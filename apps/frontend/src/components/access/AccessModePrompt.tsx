@@ -1,20 +1,46 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { Keyboard, Mic } from 'lucide-react';
 import { getAvailableLanguages } from '../../i18n/config';
 import { cn } from '../../lib/utils';
 import { MicButton, SpeakButton, useSpeak } from '../../voice';
 import { getInteractionMode, onInteractionModeRequested, setInteractionMode, type InteractionMode } from '../../access/interactionMode';
+import { useOptionalAuth } from '../../auth/AuthContext';
 
 type PromptStage = 'language' | 'mode' | null;
+const ACCESS_SETUP_KEY = 'bharatassist_access_setup_completed';
+
+function markAccessSetupComplete(): void {
+  try {
+    localStorage.setItem(ACCESS_SETUP_KEY, '1');
+  } catch {
+    // Routing still works when storage is unavailable for this session.
+  }
+}
 
 export const AccessModePrompt: React.FC = () => {
   const { t, i18n } = useTranslation();
+  const navigate = useNavigate();
+  const auth = useOptionalAuth();
   const { say } = useSpeak();
   const [stage, setStage] = useState<PromptStage>(() => getInteractionMode() ? null : 'language');
+  const firstSetup = useRef(localStorage.getItem(ACCESS_SETUP_KEY) !== '1');
   const languages = getAvailableLanguages();
 
   useEffect(() => onInteractionModeRequested(() => setStage('mode')), []);
+
+  // Older builds stored the chosen mode but did not continue into profile
+  // setup. Resume that interrupted first-visit journey once after upgrade.
+  useEffect(() => {
+    if (!getInteractionMode() || !firstSetup.current) return;
+    firstSetup.current = false;
+    markAccessSetupComplete();
+    navigate(auth?.isAuthenticated ? '/dashboard' : '/login', {
+      state: { from: '/dashboard' },
+      replace: true
+    });
+  }, [auth?.isAuthenticated, navigate]);
 
   useEffect(() => {
     if (stage === 'language') say(t('onboarding.languageQuestion'));
@@ -24,7 +50,14 @@ export const AccessModePrompt: React.FC = () => {
   const chooseMode = useCallback((mode: InteractionMode) => {
     setInteractionMode(mode);
     setStage(null);
-  }, []);
+    if (firstSetup.current) {
+      firstSetup.current = false;
+      markAccessSetupComplete();
+      navigate(auth?.isAuthenticated ? '/dashboard' : '/login', {
+        state: { from: '/dashboard' }
+      });
+    }
+  }, [auth?.isAuthenticated, navigate]);
 
   const selectLanguage = useCallback((spoken: string) => {
     const transcript = spoken.toLocaleLowerCase(i18n.language);

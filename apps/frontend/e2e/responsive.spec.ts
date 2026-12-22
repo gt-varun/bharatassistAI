@@ -4,6 +4,7 @@ test('landing page stays within the viewport and loads its hero image', async ({
   await page.addInitScript(() => {
     localStorage.setItem('bharatassist_interaction_mode', 'typing');
     localStorage.setItem('bharatassist_language', 'en');
+    localStorage.setItem('bharatassist_access_setup_completed', '1');
   });
 
   await page.goto('/');
@@ -41,22 +42,61 @@ test('first visit lets a user select a language and interaction mode', async ({ 
   await page.getByRole('button', { name: /English/ }).first().click();
   await expect(dialog.getByRole('heading', { name: /How would you like to answer/i })).toBeVisible();
   await page.getByRole('button', { name: /Type/i }).click();
+  await expect(page).toHaveURL(/\/login$/);
   await expect(dialog).toBeHidden();
   await expect.poll(() => page.evaluate(() => localStorage.getItem('bharatassist_interaction_mode'))).toBe('typing');
+  await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+});
+
+test('first visit in voice mode continues toward profile setup', async ({ page }) => {
+  await page.goto('/');
+  const dialog = page.getByRole('dialog');
+  await page.getByRole('button', { name: /தமிழ்/ }).first().click();
+  await expect(dialog.getByRole('heading', { name: /எப்படிப் பதிலளிக்க விரும்புகிறீர்கள்/i })).toBeVisible();
+  await page.getByRole('button', { name: /பேசிப் பதிலளிக்கிறேன்/i }).first().click();
+  await expect(page).toHaveURL(/\/login$/);
+  await expect.poll(() => page.evaluate(() => localStorage.getItem('bharatassist_interaction_mode'))).toBe('voice');
+});
+
+test('a previously selected mode resumes the unfinished first-visit flow', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('bharatassist_interaction_mode', 'voice'));
+  await page.goto('/');
+  await expect(page).toHaveURL(/\/login$/);
 });
 
 test('primary search navigation opens the scheme search route', async ({ page }) => {
-  await page.addInitScript(() => localStorage.setItem('bharatassist_interaction_mode', 'typing'));
+  await page.addInitScript(() => {
+    localStorage.setItem('bharatassist_interaction_mode', 'typing');
+    localStorage.setItem('bharatassist_access_setup_completed', '1');
+  });
   await page.goto('/');
   await page.getByRole('button', { name: /Find schemes/i }).first().click();
   await expect(page).toHaveURL(/\/search/);
   await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
 });
 
-test('public routes render without horizontal overflow at phone and tablet widths', async ({ page }) => {
-  await page.addInitScript(() => localStorage.setItem('bharatassist_interaction_mode', 'typing'));
+test('sign-in and sign-up are separate pages with working cross-navigation', async ({ page }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem('bharatassist_interaction_mode', 'typing');
+    localStorage.setItem('bharatassist_access_setup_completed', '1');
+  });
+  await page.goto('/login');
+  await expect(page.getByRole('heading', { name: /Pick up where you left off/i })).toBeVisible();
+  await page.getByRole('link', { name: /New here\? Create an account/i }).click();
+  await expect(page).toHaveURL(/\/signup$/);
+  await expect(page.getByRole('heading', { name: 'Create account' })).toBeVisible();
+  await page.getByRole('link', { name: /Already have an account\? Sign in/i }).click();
+  await expect(page).toHaveURL(/\/login$/);
+  await expect(page.getByRole('heading', { name: /Pick up where you left off/i })).toBeVisible();
+});
 
-  for (const path of ['/login', '/search', '/categories', '/assistant']) {
+test('public routes render without horizontal overflow at phone and tablet widths', async ({ page }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem('bharatassist_interaction_mode', 'typing');
+    localStorage.setItem('bharatassist_access_setup_completed', '1');
+  });
+
+  for (const path of ['/login', '/signup', '/search', '/categories', '/assistant']) {
     await page.goto(path);
     await expect.poll(() => page.locator('#root').innerText()).not.toBe('');
     for (const width of [320, 390, 768, 1024]) {

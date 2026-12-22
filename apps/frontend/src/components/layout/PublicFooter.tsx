@@ -64,6 +64,11 @@ export const PublicFooter: React.FC = () => {
               </Link>
             </li>
             <li>
+              <Link to="/signup" className="text-ink-2 hover:text-sanction">
+                {t('login.createAccountBtn')}
+              </Link>
+            </li>
+            <li>
               <Link to="/search" className="text-ink-2 hover:text-sanction">
                 {t('publicSite.openRegister')}
               </Link>

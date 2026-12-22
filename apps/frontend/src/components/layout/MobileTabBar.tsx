@@ -76,19 +76,19 @@ export const MobileTabBar: React.FC<MobileTabBarProps> = ({ onOpenMore, moreOpen
 
   const itemClass = (active: boolean) =>
     cn(
-      'flex h-full min-h-[2.75rem] flex-col items-center justify-center gap-1 rounded-md px-1 pt-1',
+      'flex h-full min-h-[2.75rem] flex-col items-center justify-center gap-1 rounded-xl px-1 pt-1',
       'text-[0.6875rem] font-medium leading-none transition-colors',
-      active ? 'text-sanction' : 'text-ink-3'
+      active ? 'bg-sanction-tint text-sanction' : 'text-ink-3'
     );
 
   return (
     <nav
       aria-label={t('nav.primary')}
       className="hide-on-keyboard fixed inset-x-0 bottom-0 z-30 border-t border-rule
-                 bg-surface/95 pb-safe-b pl-safe-l pr-safe-r backdrop-blur-md lg:hidden"
+                 bg-white/95 pb-safe-b pl-safe-l pr-safe-r shadow-[0_-4px_18px_rgba(17,25,54,0.06)] backdrop-blur-md lg:hidden"
     >
       <ul
-        className="grid h-[var(--tab-bar-h)]"
+        className="grid h-[var(--tab-bar-h)] items-center gap-1 px-2"
         style={{ gridTemplateColumns: `repeat(${visibleTabs.length + 1}, minmax(0, 1fr))` }}
       >
         {visibleTabs.map((tab) => {

@@ -54,7 +54,9 @@ export const AssistantPage: React.FC = () => {
   const [conversationId, setConversationId] = useState<string | null>(null);
   const interactionMode = useInteractionMode();
   const { say } = useSpeak();
+  const explainRequested = searchParams.get('explain') === '1';
   const voicePromptSpoken = useRef(false);
+  const explanationStarted = useRef(false);
   const hydratedHistory = useRef(false);
   const endRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
@@ -117,14 +119,19 @@ export const AssistantPage: React.FC = () => {
   }, [messages, pending]);
 
   useEffect(() => {
-    if (interactionMode !== 'voice' || messages.length > 0 || pending || voicePromptSpoken.current) return;
+    if (explainRequested || interactionMode !== 'voice' || messages.length > 0 || pending || voicePromptSpoken.current) return;
     if (isAuthenticated && !schemeSlug && recentConversations === undefined) return;
     if (recentConversations?.length) return;
     voicePromptSpoken.current = true;
     say(t('assistant.voicePrompt'));
-  }, [interactionMode, isAuthenticated, messages.length, pending, recentConversations, say, schemeSlug, t]);
+  }, [explainRequested, interactionMode, isAuthenticated, messages.length, pending, recentConversations, say, schemeSlug, t]);
 
-  const send = async (text: string, speakReply = interactionMode === 'voice') => {
+  const send = async (
+    text: string,
+    speakReply = interactionMode === 'voice',
+    assistantMessage = text,
+    isSchemeExplanation = false
+  ) => {
     const trimmed = text.trim();
     if (!trimmed || pending) return;
 
@@ -137,7 +144,7 @@ export const AssistantPage: React.FC = () => {
       const res = await apiClient.post<{ success: boolean; data: AssistantMessageResponse }>(
         '/assistant/message',
         {
-          message: trimmed,
+          message: assistantMessage.trim(),
           schemeId: scopedScheme?.slug,
           contextSchemeIds: [...messages].reverse()
             .find((item) => item.role === 'assistant' && item.sources?.length)?.sources?.map((source) => source.id).slice(0, 5),
@@ -166,8 +173,6 @@ export const AssistantPage: React.FC = () => {
         }
       }
       const reply = payload?.message?.content || t('assistant.noAnswer');
-      if (speakReply) say(payload?.noMatch ? t('assistant.noMatchBody') : reply);
-
       setMessages((prev) => [
         ...prev,
         {
@@ -179,21 +184,37 @@ export const AssistantPage: React.FC = () => {
           recommendations
         }
       ]);
+      if (speakReply) {
+        const answer = payload?.noMatch ? t('assistant.noMatchBody') : reply;
+        const spokenAnswer = isSchemeExplanation
+          ? `${t('assistant.explanationIntro')} ${answer} ${t('assistant.followUpInvitation')}`
+          : answer;
+        await say(spokenAnswer);
+      }
     } catch {
+      const message = t('assistant.unreachable');
       setMessages((prev) => [
         ...prev,
         {
           id: crypto.randomUUID(),
           role: 'assistant',
-          text: t('assistant.unreachable'),
+          text: message,
           failed: true
         }
       ]);
+      if (speakReply) await say(message);
     } finally {
       setPending(false);
       inputRef.current?.focus();
     }
   };
+
+  useEffect(() => {
+    if (!explainRequested || !scopedScheme || explanationStarted.current || pending) return;
+    explanationStarted.current = true;
+    const simpleRequest = 'Explain this scheme in simple everyday language. Briefly say what it is for, who can apply, what benefit it provides, and how to get started. Avoid technical terms and use only verified details from this scheme.';
+    void send(t('schemeDetails.explainSimpler'), true, simpleRequest, true);
+  }, [explainRequested, interactionMode, pending, scopedScheme, t]);
 
   return (
     <PageBody className="flex min-h-[calc(100dvh-3.5rem)] max-w-4xl flex-col">
@@ -358,7 +379,13 @@ export const AssistantPage: React.FC = () => {
           {interactionMode === 'voice' ? (
             <div className="flex flex-1 flex-col items-center gap-2 py-2">
               <p className="text-center text-sm text-ink-2">{t('assistant.voicePrompt')}</p>
-              <MicButton size="lg" showTranscript showPrivacyNotice onResult={(text) => void send(text, true)} />
+          <MicButton
+            size="lg"
+            showTranscript
+            showPrivacyNotice
+            continuousConversation
+            onResult={(text) => send(text, true)}
+          />
               <button type="button" onClick={requestInteractionModeChange} className="text-xs text-sanction underline underline-offset-4">
                 {t('onboarding.typingMode')}
               </button>

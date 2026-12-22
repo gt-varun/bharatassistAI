@@ -187,16 +187,25 @@ function listenWeb({ language, onPartial }: ListenOptions): ListenSession {
       }
     }
     latest = `${finalTranscript} ${interimTranscript}`.trim();
-    if (latest) onPartial?.(latest);
+    if (latest) {
+      onPartial?.(latest);
+      // `onspeechend` is not reliably emitted by Chromium when continuous
+      // recognition is enabled. Resetting here means every transcript update
+      // extends the silence window, and a quiet 500 ms always finalizes it.
+      if (silenceTimer) clearTimeout(silenceTimer);
+      silenceTimer = setTimeout(() => {
+        try { recogniser.stop(); } catch { /* Engine may have stopped itself. */ }
+      }, 500);
+    }
   };
   recogniser.onspeechstart = () => {
     if (silenceTimer) clearTimeout(silenceTimer);
   };
   recogniser.onspeechend = () => {
     if (silenceTimer) clearTimeout(silenceTimer);
-    // Wait through a natural pause, then finish without making someone
-    // remember to tap the stop button after telling their story.
-    silenceTimer = setTimeout(() => recogniser.stop(), 3500);
+    // Submit promptly after a short pause so a voice-first citizen does not
+    // have to discover that they must tap the microphone a second time.
+    silenceTimer = setTimeout(() => recogniser.stop(), 500);
   };
   recogniser.onerror = (event: any) => {
     if (event?.error === 'not-allowed' || event?.error === 'service-not-allowed') {
@@ -240,13 +249,19 @@ async function listenServer({ language, onProcessing }: ListenOptions): Promise<
 
   const recorder = new MediaRecorder(stream, mimeType ? { mimeType } : undefined);
   const chunks: BlobPart[] = [];
+  let silencePoll: ReturnType<typeof setInterval> | undefined;
+  let audioContext: AudioContext | undefined;
   recorder.ondataavailable = (event) => {
     if (event.data.size > 0) chunks.push(event.data);
   };
 
   const result = new Promise<string>((resolve) => {
     recorder.onstop = async () => {
+      if (silencePoll) clearInterval(silencePoll);
       stream.getTracks().forEach((track) => track.stop());
+      if (audioContext && audioContext.state !== 'closed') {
+        void audioContext.close().catch(() => undefined);
+      }
       onProcessing?.();
 
       const blob = new Blob(chunks, { type: recorder.mimeType || 'audio/webm' });
@@ -266,6 +281,38 @@ async function listenServer({ language, onProcessing }: ListenOptions): Promise<
   });
 
   recorder.start();
+
+  // MediaRecorder has no speech boundary events. Measure the live input so
+  // this fallback can finish after 500 ms of quiet, once speech has begun.
+  // If Web Audio is unavailable, the stop button remains available.
+  if (window.AudioContext) {
+    try {
+      audioContext = new window.AudioContext();
+      const analyser = audioContext.createAnalyser();
+      analyser.fftSize = 512;
+      audioContext.createMediaStreamSource(stream).connect(analyser);
+      const samples = new Uint8Array(analyser.fftSize);
+      let speechStarted = false;
+      let lastSpeechAt = 0;
+      silencePoll = setInterval(() => {
+        analyser.getByteTimeDomainData(samples);
+        let energy = 0;
+        for (const sample of samples) {
+          const amplitude = (sample - 128) / 128;
+          energy += amplitude * amplitude;
+        }
+        const rms = Math.sqrt(energy / samples.length);
+        if (rms > 0.025) {
+          speechStarted = true;
+          lastSpeechAt = performance.now();
+        } else if (speechStarted && performance.now() - lastSpeechAt >= 500 && recorder.state !== 'inactive') {
+          recorder.stop();
+        }
+      }, 100);
+    } catch {
+      // Keep manual stop available if Web Audio is blocked or unsupported.
+    }
+  }
 
   return {
     result,

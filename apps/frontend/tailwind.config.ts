@@ -102,21 +102,21 @@ export default {
         },
 
         // The registry palette, addressed directly.
-        paper: '#F4F5F3',
+        paper: '#F7F8FC',
         surface: '#FFFFFF',
-        'surface-sunk': '#FAFAF8',
+        'surface-sunk': '#F8F9FC',
 
         ink: {
-          DEFAULT: '#16191C',
-          2: '#545B62',
-          3: '#868D94',
-          4: '#A8AEB3'
+          DEFAULT: '#111936',
+          2: '#46516A',
+          3: '#737E94',
+          4: '#9AA3B3'
         },
 
         rule: {
-          DEFAULT: '#E3E5E1',
-          strong: '#CDD0CA',
-          soft: '#EEEFEC'
+          DEFAULT: '#E6E9F0',
+          strong: '#D4D9E3',
+          soft: '#F0F2F7'
         },
 
         // Primary — the colour of a sanctioned order.
@@ -154,8 +154,8 @@ export default {
       },
 
       fontFamily: {
-        display: ['Inter', '"Noto Sans"', 'system-ui', 'sans-serif'],
-        sans: ['Inter', '"Noto Sans"', 'system-ui', 'sans-serif'],
+        display: ['"Segoe UI Variable"', '"Segoe UI"', 'Inter', '"Noto Sans"', 'system-ui', 'sans-serif'],
+        sans: ['"Segoe UI Variable"', '"Segoe UI"', 'Inter', '"Noto Sans"', 'system-ui', 'sans-serif'],
         mono: ['"IBM Plex Mono"', 'ui-monospace', 'SFMono-Regular', 'monospace']
       },
 
@@ -172,10 +172,10 @@ export default {
       },
 
       boxShadow: {
-        hairline: '0 0 0 1px rgba(22, 25, 28, 0.07)',
-        card: '0 1px 2px rgba(22, 25, 28, 0.05), 0 0 0 1px rgba(22, 25, 28, 0.05)',
-        lift: '0 6px 20px -8px rgba(22, 25, 28, 0.18), 0 0 0 1px rgba(22, 25, 28, 0.06)',
-        pop: '0 16px 40px -12px rgba(22, 25, 28, 0.24), 0 0 0 1px rgba(22, 25, 28, 0.07)',
+        hairline: '0 0 0 1px rgba(17, 25, 54, 0.06)',
+        card: '0 2px 8px rgba(17, 25, 54, 0.05), 0 0 0 1px rgba(17, 25, 54, 0.04)',
+        lift: '0 10px 28px -12px rgba(17, 25, 54, 0.18), 0 0 0 1px rgba(17, 25, 54, 0.05)',
+        pop: '0 20px 48px -16px rgba(17, 25, 54, 0.24), 0 0 0 1px rgba(17, 25, 54, 0.06)',
         focus: '0 0 0 3px rgba(14, 107, 78, 0.18)'
       },
 

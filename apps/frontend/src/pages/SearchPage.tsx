@@ -208,7 +208,7 @@ export const SearchPage: React.FC = () => {
         <aside className="hidden lg:block">
           <div className="sticky top-[4.5rem]">
             <div className="mb-4 flex items-center justify-between">
-              <h2 className="register">{t('search.filters')}</h2>
+              <h2 className="font-display text-base font-semibold text-ink">{t('search.filters')}</h2>
               {activeChips.length > 0 && (
                 <button
                   type="button"

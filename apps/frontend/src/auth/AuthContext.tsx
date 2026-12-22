@@ -11,6 +11,7 @@ interface AuthState {
   isAuthenticated: boolean;
   /** Signs in with mobile + OTP. Returns nothing; throws on failure. */
   signInWithOtp: (phone: string, otp: string) => Promise<void>;
+  signUpWithOtp: (phone: string, otp: string) => Promise<void>;
   signInWithPasskey: (phone: string) => Promise<void>;
   signInWithPasskeyOnly: () => Promise<void>;
   registerPasskey: () => Promise<void>;
@@ -85,9 +86,19 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const signInWithOtp = useCallback(
     async (phone: string, otp: string) => {
-      const res = await apiClient.post('/auth/verify-otp', { phone, otp, preferredLanguage: i18n.language });
+      const res = await apiClient.post('/auth/verify-otp', { phone, otp, intent: 'signin', preferredLanguage: i18n.language });
       const payload = res.data?.data;
       if (!payload?.accessToken) throw new Error('Sign-in did not return a session.');
+      persist(payload.user, payload.accessToken, payload.refreshToken);
+    },
+    [persist]
+  );
+
+  const signUpWithOtp = useCallback(
+    async (phone: string, otp: string) => {
+      const res = await apiClient.post('/auth/verify-otp', { phone, otp, intent: 'signup', preferredLanguage: i18n.language });
+      const payload = res.data?.data;
+      if (!payload?.accessToken) throw new Error('Sign-up did not return a session.');
       persist(payload.user, payload.accessToken, payload.refreshToken);
     },
     [persist]
@@ -190,6 +201,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       isAuthenticated: Boolean(user),
       requestOtp,
       signInWithOtp,
+      signUpWithOtp,
       signInWithPasskey,
       registerPasskey,
       signUpWithPasskey,
@@ -205,6 +217,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       user,
       requestOtp,
       signInWithOtp,
+      signUpWithOtp,
       signInWithPasskey,
       registerPasskey,
       signUpWithPasskey,

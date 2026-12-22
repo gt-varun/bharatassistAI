@@ -16,6 +16,7 @@ import { speechLocale } from './speechLocales';
  */
 
 let webUtterance: SpeechSynthesisUtterance | null = null;
+let finishWebUtterance: (() => void) | null = null;
 
 const webSupported = (): boolean =>
   typeof window !== 'undefined' && 'speechSynthesis' in window;
@@ -48,6 +49,8 @@ export async function stopSpeaking(): Promise<void> {
     window.speechSynthesis.cancel();
   }
   webUtterance = null;
+  finishWebUtterance?.();
+  finishWebUtterance = null;
 }
 
 export interface SpeakOptions {
@@ -110,15 +113,17 @@ export async function speak(text: string, { language, onEnd }: SpeakOptions): Pr
   const chosen = exact ?? sameLanguage;
   if (chosen) utterance.voice = chosen;
 
-  utterance.onend = () => {
-    webUtterance = null;
-    onEnd?.();
-  };
-  utterance.onerror = () => {
-    webUtterance = null;
-    onEnd?.();
-  };
-
-  webUtterance = utterance;
-  window.speechSynthesis.speak(utterance);
+  return new Promise<void>((resolve) => {
+    const finish = () => {
+      if (webUtterance === utterance) webUtterance = null;
+      if (finishWebUtterance === finish) finishWebUtterance = null;
+      onEnd?.();
+      resolve();
+    };
+    finishWebUtterance = finish;
+    utterance.onend = finish;
+    utterance.onerror = finish;
+    webUtterance = utterance;
+    window.speechSynthesis.speak(utterance);
+  });
 }

@@ -21,6 +21,7 @@ import { useAuth } from '../../auth/AuthContext';
 import { useUpcomingDeadlines } from '../../hooks/useUpcomingDeadlines';
 import { initials, maskPhone } from '../../lib/format';
 import { cn } from '../../lib/utils';
+import { BrandMark } from '../BrandMark';
 
 interface NavItem {
   /** i18n key under `nav`. */
@@ -179,9 +180,9 @@ export const Sidebar: React.FC<SidebarProps> = ({ mobileOpen, onCloseMobile }) =
           type="button"
           onClick={() => navigate('/')}
           aria-label={t("common.appName")}
-          className="grid h-9 w-9 shrink-0 place-items-center rounded-md bg-sanction font-display text-[0.9375rem] font-bold text-white shadow-card transition-colors hover:bg-sanction-hover"
+          className="rounded-full outline-none transition-transform hover:scale-105"
         >
-          BA
+          <BrandMark />
         </button>
 
         {!isCollapsed && (
@@ -282,7 +283,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ mobileOpen, onCloseMobile }) =
                   type="button"
                   onClick={() => {
                     signOut();
-                    navigate('/');
+                    navigate('/', { replace: true });
                   }}
                   aria-label={t("common.signOut")}
                   className="shrink-0 rounded p-1.5 text-ink-4 transition-colors hover:bg-seal-tint hover:text-seal"
@@ -292,9 +293,14 @@ export const Sidebar: React.FC<SidebarProps> = ({ mobileOpen, onCloseMobile }) =
               </>
             )}
         </div> : (
-          <NavLink to="/login" className="rail-item justify-center">
-            {t('common.signIn')}
-          </NavLink>
+          <div className="space-y-1">
+            <NavLink to="/login" className="rail-item justify-center">
+              {t('common.signIn')}
+            </NavLink>
+            <NavLink to="/signup" className="rail-item justify-center text-sanction">
+              {t('login.createAccountBtn')}
+            </NavLink>
+          </div>
         )}
       </div>
     </div>

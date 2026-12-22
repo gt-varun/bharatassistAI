@@ -11,8 +11,10 @@ import {
 export type VoiceState = 'idle' | 'listening' | 'processing' | 'error';
 
 interface UseVoiceInputOptions {
-  /** Called once with the final transcript. Not called for an empty result. */
-  onResult: (text: string) => void;
+  /** Called with the final transcript. Not called for an empty result. */
+  onResult: (text: string) => void | Promise<void>;
+  /** Keep the same voice conversation active across AI turns. */
+  continuousConversation?: boolean;
   /** Override recognition language for one surface, such as initial selection. */
   recognitionLanguage?: string;
 }
@@ -24,7 +26,7 @@ interface UseVoiceInputOptions {
  * `toggle()`; which of the three recognition layers is doing the work, and
  * whether this device has any of them, is decided here.
  */
-export function useVoiceInput({ onResult, recognitionLanguage }: UseVoiceInputOptions) {
+export function useVoiceInput({ onResult, recognitionLanguage, continuousConversation = false }: UseVoiceInputOptions) {
   const { t, i18n } = useTranslation();
   const [state, setState] = useState<VoiceState>('idle');
   const [partial, setPartial] = useState('');
@@ -32,6 +34,7 @@ export function useVoiceInput({ onResult, recognitionLanguage }: UseVoiceInputOp
   const [mode, setMode] = useState<RecognitionMode | null>(null);
   const sessionRef = useRef<ListenSession | null>(null);
   const mountedRef = useRef(true);
+  const conversationActiveRef = useRef(false);
 
   useEffect(() => {
     mountedRef.current = true;
@@ -42,11 +45,13 @@ export function useVoiceInput({ onResult, recognitionLanguage }: UseVoiceInputOp
     });
     return () => {
       mountedRef.current = false;
+      conversationActiveRef.current = false;
       sessionRef.current?.stop();
     };
   }, []);
 
   const stop = useCallback(() => {
+    conversationActiveRef.current = false;
     sessionRef.current?.stop();
   }, []);
 
@@ -70,25 +75,41 @@ export function useVoiceInput({ onResult, recognitionLanguage }: UseVoiceInputOp
 
       setPartial('');
       if (text) {
-        setState('idle');
-        onResult(text);
+        setState(continuousConversation ? 'processing' : 'idle');
+        await onResult(text);
+        if (mountedRef.current && continuousConversation && conversationActiveRef.current) {
+          void start();
+        }
       } else {
-        // Heard nothing usable. Say so plainly and stay ready to retry.
-        setState('error');
-        setError(t('voice.notHeard'));
+        if (continuousConversation && conversationActiveRef.current) {
+          // Empty turns are common in noisy rooms. Keep the conversation
+          // open and ready instead of making a non-reader tap again.
+          void start();
+        } else {
+          setState('error');
+          setError(t('voice.notHeard'));
+        }
       }
     } catch (err) {
       sessionRef.current = null;
+      conversationActiveRef.current = false;
       if (!mountedRef.current) return;
       setState('error');
       setError(err instanceof MicrophoneDeniedError ? t('voice.micDenied') : t('voice.notHeard'));
     }
-  }, [i18n.language, onResult, recognitionLanguage, t]);
+  }, [continuousConversation, i18n.language, onResult, recognitionLanguage, t]);
 
   const toggle = useCallback(() => {
-    if (state === 'listening') stop();
-    else if (state !== 'processing') void start();
-  }, [state, start, stop]);
+    if (continuousConversation && conversationActiveRef.current) {
+      stop();
+      setState('idle');
+    } else if (state === 'listening') {
+      stop();
+    } else if (state !== 'processing') {
+      conversationActiveRef.current = continuousConversation;
+      void start();
+    }
+  }, [continuousConversation, state, start, stop]);
 
   return {
     /** null while still being determined; 'none' means: render no microphone. */

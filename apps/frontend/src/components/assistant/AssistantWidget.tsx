@@ -127,7 +127,7 @@ export const AssistantWidget: React.FC = () => {
   const quickOpeners = ['assistant.opener1', 'assistant.opener2', 'assistant.opener3'].map((key) => t(key));
 
   return (
-    <div className="fixed bottom-20 right-4 z-40 lg:bottom-6 lg:right-6">
+    <div className="fixed bottom-6 right-6 z-40 hidden lg:block">
       {/* -------------------- Floating Action Trigger -------------------- */}
       {!isOpen && (
         <button
