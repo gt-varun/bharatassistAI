@@ -108,6 +108,33 @@ describe('AssistantPage Component Tests', () => {
     expect(post).not.toHaveBeenCalled();
   });
 
+  it('answers a general Tamil education request without asking the guest to sign in', async () => {
+    const post = vi.spyOn(apiClient, 'post').mockResolvedValueOnce({
+      data: {
+        success: true,
+        data: {
+          conversationId: 'tamil-education',
+          message: { content: 'கல்வி தொடர்பான திட்டங்கள் இங்கே உள்ளன.', sourceSchemeIds: [] },
+          sources: [],
+          noMatch: false,
+          intent: 'recommend'
+        }
+      }
+    } as any);
+    vi.spyOn(apiClient, 'get').mockResolvedValueOnce({ data: { data: { matches: [] } } } as any);
+    renderComponent();
+
+    const input = screen.getByPlaceholderText(/Ask a question about any government scheme/i);
+    fireEvent.change(input, { target: { value: 'எனக்கு கல்வி பற்றிய ஸ்கீமின் விவரங்கள் வேண்டும்' } });
+    fireEvent.submit(input.closest('form')!);
+
+    expect(await screen.findByText('கல்வி தொடர்பான திட்டங்கள் இங்கே உள்ளன.')).toBeDefined();
+    expect(post).toHaveBeenCalledWith('/assistant/message', expect.objectContaining({
+      message: 'எனக்கு கல்வி பற்றிய ஸ்கீமின் விவரங்கள் வேண்டும்'
+    }));
+    expect(screen.queryByRole('link', { name: /Sign in/i })).toBeNull();
+  });
+
   it('sends question on opener click and displays grounded AI response with sources', async () => {
     vi.spyOn(apiClient, 'post').mockResolvedValueOnce({
       data: {

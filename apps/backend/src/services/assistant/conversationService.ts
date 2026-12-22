@@ -238,6 +238,20 @@ export async function handleAssistantMessage(
     }
   }
 
+  // Education is a broad topic request even when it contains no English
+  // keywords. Put verified student schemes into context before free-text
+  // retrieval, whose token/embedding ranking may otherwise find nothing or
+  // fill all three context slots with weak matches. This discovery path is
+  // public and does not require profile data.
+  if (intent === 'recommend' && isEducationRequest(message)) {
+    try {
+      const { schemes } = await searchSchemes({ segment: 'student', limit: MAX_CONTEXT_SCHEMES });
+      schemes.forEach(pushUnique);
+    } catch (err) {
+      logger.warn({ err }, 'Education category fallback retrieval failed');
+    }
+  }
+
   try {
     const { schemes } = await searchSchemes({
       query: message,
@@ -248,19 +262,6 @@ export async function handleAssistantMessage(
     schemes.forEach(pushUnique);
   } catch (err) {
     logger.error({ err }, 'Assistant retrieval failed; continuing with any scoped scheme only.');
-  }
-
-  // Catalogue descriptions are primarily stored in English. A multilingual
-  // education query may classify correctly while producing no text/embedding
-  // overlap, so fall back to the catalogue's student segment in that case.
-  // This remains grounded in stored scheme records and never fabricates a match.
-  if (intent === 'recommend' && collected.length === 0 && isEducationRequest(message)) {
-    try {
-      const { schemes } = await searchSchemes({ segment: 'student', limit: MAX_CONTEXT_SCHEMES });
-      schemes.forEach(pushUnique);
-    } catch (err) {
-      logger.warn({ err }, 'Education category fallback retrieval failed');
-    }
   }
 
   const contextSchemes = collected.slice(0, MAX_CONTEXT_SCHEMES);

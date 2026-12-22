@@ -110,7 +110,7 @@ export function isEducationRequest(message: string): boolean {
 export function intentFraming(intent: AssistantIntent): string {
   switch (intent) {
     case 'recommend':
-      return 'The citizen is looking for schemes that match their situation. Recommend only schemes present in the retrieved context, and say which of their stated details (state, occupation, income, etc.) matched.';
+      return 'The citizen is looking for schemes related to a topic or for schemes matching their situation. Recommend only schemes present in the retrieved context. For a general topic request, describe the relevant schemes without requesting personal details or claiming personal eligibility. Only discuss which personal details match when the citizen has shared them and explicitly asks for a personal match.';
     case 'explain':
       return 'The citizen wants a term, rule, or scheme explained in plain language. Avoid bureaucratic wording; define any government term you have to use.';
     case 'compare':
