@@ -6,7 +6,7 @@ import { rankSchemes } from '../recommendations/scoringService.js';
 import { searchSchemes, getSchemeBySlugOrId } from '../ai/retrievalService.js';
 import { callAI, buildCacheKey } from '../ai/aiGateway.js';
 import { ASSISTANT_PROMPT_VERSION } from '../ai/prompts.js';
-import { classifyIntent, intentFraming, isEducationRequest, type AssistantIntent } from './intentClassifier.js';
+import { classifyIntent, intentFraming, publicDiscoverySegmentFor, type AssistantIntent } from './intentClassifier.js';
 import { logger } from '../../utils/logger.js';
 
 /**
@@ -238,17 +238,21 @@ export async function handleAssistantMessage(
     }
   }
 
-  // Education is a broad topic request even when it contains no English
-  // keywords. Put verified student schemes into context before free-text
-  // retrieval, whose token/embedding ranking may otherwise find nothing or
-  // fill all three context slots with weak matches. This discovery path is
-  // public and does not require profile data.
-  if (intent === 'recommend' && isEducationRequest(message)) {
+  // Broad category requests should work without a profile, even when the
+  // request is spoken in a local language and has little catalogue keyword
+  // overlap. Put matching public segment records into context before free-text
+  // retrieval so weak matches cannot crowd out the requested category.
+  const discoverySegment = intent === 'recommend' ? publicDiscoverySegmentFor(message) : null;
+  if (discoverySegment) {
     try {
-      const { schemes } = await searchSchemes({ segment: 'student', limit: MAX_CONTEXT_SCHEMES });
-      schemes.forEach(pushUnique);
+      const schemes = await SchemeModel.find({
+        targetSegments: discoverySegment,
+        status: { $ne: 'closed' },
+        dataReviewStatus: 'verified'
+      }).limit(MAX_CONTEXT_SCHEMES).lean();
+      (schemes as Scheme[]).forEach(pushUnique);
     } catch (err) {
-      logger.warn({ err }, 'Education category fallback retrieval failed');
+      logger.warn({ err, segment: discoverySegment }, 'Public category fallback retrieval failed');
     }
   }
 

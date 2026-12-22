@@ -17,6 +17,22 @@ export type AssistantIntent =
   | 'faq'
   | 'general';
 
+const PUBLIC_DISCOVERY_SEGMENTS: Array<{ segment: string; pattern: RegExp }> = [
+  { segment: 'student', pattern: /education|school|college|student|scholarship|study|tuition|கல்வி|படிப்பு|உதவித்தொகை|மாணவர்|ಶಿಕ್ಷಣ|ವಿದ್ಯಾರ್ಥಿ|ಎಜುಕೇಶನ್|शिक्षा|पढ़ाई|छात्र|विद्यार्थी|విద్య|చదువు|വിദ്യാഭ്യാസം|പഠനം|શિક્ષણ|શિક્ષણ|শিক্ষা|পড়াশোনা|ਸਿੱਖਿਆ|تعلیم/i },
+  { segment: 'farmer', pattern: /farmer|farming|agriculture|crop|irrigation|ಕೃಷಿ|ರೈತ|விவசாய|விவசாயி|రైతు|వ్యవసాయ|किसान|खेती|कृषि|کسان|زراعت|കർഷകൻ|കൃഷി|ખેડૂત|ખેતી|কৃষক|কৃষি|ਕਿਸਾਨ|ਖੇਤੀ/i },
+  { segment: 'women', pattern: /women|woman|girl|महिला|பெண்கள்|பெண்|ಮಹಿಳೆ|మహిళ|സ്ത്രീ|സ്ത്രീകൾ|મહિલા|নারী|মহিলা|ਔਰਤ|خواتین/i },
+  { segment: 'senior_citizen', pattern: /senior|elderly|old age|pension|widow|முதியோர்|மூத்த குடிமக்கள்|ಹಿರಿಯ ನಾಗರಿಕ|ವೃದ್ಧಾಪ್ಯ|वरिष्ठ|बुजुर्ग|वृद्धावस्था|వృద్ధాప్య|മുതിർന്ന|વૃદ્ધ|বয়স্ক|ਬਜ਼ੁਰਗ|پنشن/i },
+  { segment: 'msme', pattern: /msme|small business|micro.?enterprise|entrepreneur|business loan|startup|தொழில்|சிறு வணிகம்|ಸಣ್ಣ ಉದ್ಯಮ|ವ್ಯವಹಾರ|लघु उद्योग|व्यवसाय|उद्यम|వ్యాపార|చిన్న వ్యాపార|സംരംഭം|વ્યવસાય|ক্ষুদ্র ব্যবসা|ਛੋਟਾ ਕਾਰੋਬਾਰ/i },
+  { segment: 'pwd', pattern: /disabilit|disabled|pwd| दिव्यांग|विकलांग|மாற்றுத்திறனாளி|மாற்றுத்திறன்|ಅಂಗವಿಕಲ|ವಿಕಲಚೇತನ|వికలాంగ|దివ్యాంగ|വൈകല്യം|અપંગ|દિવ્યાંગ|প্রতিবন্ধী|ਦਿਵਿਆਂਗ|معذور/i },
+  { segment: 'jobseeker', pattern: /job|employment|unemploy|career|skill training|रोजगार|नौकरी|வேலைவாய்ப்பு|வேலை|ಉದ್ಯೋಗ|ಕೆಲಸ|ఉద్యోగం|வேலையில்லா|रोज़गार|തൊഴിൽ|નોકરી|কর্মসংস্থান|ਬੇਰੁਜ਼ਗਾਰ|روزگار/i },
+  { segment: 'general', pattern: /housing|house|home|health|food|ration|utility|electricity|water|sanitation|ஆரோக்கிய|வீட்டு|வீடு|உணவு|வீட்டு வசதி|ಮನೆ|ಆರೋಗ್ಯ|ಆಹಾರ|घर|आवास|स्वास्थ्य|खाद्य|आवास|स्वास्थ्य|గృహ|ఆరోగ్య|ఆహారం|വീട്|ആരോഗ്യം|ઘર|આરોગ્ય|আবাসন|স্বাস্থ্য|ਘਰ|صحت/i }
+];
+
+/** Category-level public scheme discovery without requiring a citizen profile. */
+export function publicDiscoverySegmentFor(message: string): string | null {
+  return PUBLIC_DISCOVERY_SEGMENTS.find(({ pattern }) => pattern.test(message))?.segment ?? null;
+}
+
 interface IntentPattern {
   intent: AssistantIntent;
   patterns: RegExp[];
@@ -93,6 +109,12 @@ const INTENT_PATTERNS: IntentPattern[] = [
 export function classifyIntent(message: string): AssistantIntent {
   const trimmed = (message || '').trim();
   if (!trimmed) return 'general';
+
+  // Category names can be spoken in a local language or mixed with English.
+  // Treat a category plus a request for schemes/details as public discovery.
+  const category = publicDiscoverySegmentFor(trimmed);
+  const requestsDiscovery = /scheme|schemes|details|information|show|list|tell|find|need|want|give|ಯೋಜ|ಸ್ಕೀಮ್|திட்ட|ஸ்கீம்|தகவல்|காட்டு|வேண்டும்|योजना|बताइ|दिखा|चाहिए|పథక|చూప|కావాలి|പദ്ധതി|വേണം|યોજના|સ્કીમ|આપો|স্কিম|দেখান|ਸਕੀਮ|ਦੱਸੋ|منصوبہ|بتائیں/i.test(trimmed);
+  if (category && requestsDiscovery) return 'recommend';
 
   for (const { intent, patterns } of INTENT_PATTERNS) {
     if (patterns.some((p) => p.test(trimmed))) return intent;

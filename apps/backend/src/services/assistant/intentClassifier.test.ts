@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { classifyIntent, intentFraming, isEducationRequest } from './intentClassifier.js';
+import { classifyIntent, intentFraming, isEducationRequest, publicDiscoverySegmentFor } from './intentClassifier.js';
 
 describe('classifyIntent', () => {
   it('classifies a scheme-discovery question as recommend', () => {
@@ -60,6 +60,16 @@ describe('classifyIntent', () => {
     expect(isEducationRequest('ನನಗೆ ಎಜುಕೇಶನ್ ಬಗ್ಗೆ ಸ್ಕೀಮ್ಸ್ ಬೇಕು')).toBe(true);
     expect(isEducationRequest('मुझे पढ़ाई की योजनाएँ बताइए')).toBe(true);
     expect(isEducationRequest('எனக்கு விவசாய திட்டங்கள் வேண்டும்')).toBe(false);
+  });
+
+  it('treats public requests across scheme categories as discovery, without making them eligibility checks', () => {
+    expect(classifyIntent('Show me agriculture schemes')).toBe('recommend');
+    expect(classifyIntent('எனக்கு விவசாய திட்டங்கள் வேண்டும்')).toBe('recommend');
+    expect(classifyIntent('Tell me about old age pension schemes')).toBe('recommend');
+    expect(classifyIntent('I need housing scheme details')).toBe('recommend');
+    expect(publicDiscoverySegmentFor('Show me agriculture schemes')).toBe('farmer');
+    expect(publicDiscoverySegmentFor('Tell me about old age pension schemes')).toBe('senior_citizen');
+    expect(publicDiscoverySegmentFor('I need housing scheme details')).toBe('general');
   });
 });
 
