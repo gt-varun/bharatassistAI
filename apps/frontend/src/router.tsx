@@ -6,6 +6,8 @@ import { RequireAuth } from './auth/RequireAuth';
 import { lazyWithRetry } from './lib/lazyWithRetry';
 import { OnboardingGate } from './onboarding';
 import { useAuth } from './auth/AuthContext';
+import { useCitizenProfile } from './hooks/useCitizenProfile';
+import { wasOnboardingSkipped } from './onboarding/useOnboarding';
 
 // Public entry points and onboarding stay outside the shell, so each gets
 // its own Suspense boundary rather than sharing AppShell's.
@@ -20,7 +22,7 @@ function GuestOnly({ children }: { children: ReactNode }) {
     ? requested
     : '/dashboard';
 
-  return isAuthenticated ? <Navigate to={destination} replace /> : <>{children}</>;
+  return isAuthenticated ? <Navigate to={destination} replace state={location.state} /> : <>{children}</>;
 }
 const OnboardingPage = lazyWithRetry(() => import('./onboarding').then((m) => ({ default: m.OnboardingPage })));
 const AiOnboardingPage = lazyWithRetry(() =>
@@ -72,6 +74,24 @@ function RouteFallback() {
     <div className="flex min-h-screen items-center justify-center" role="status" aria-label={t('common.loading')}>
       <div className="h-8 w-8 animate-spin rounded-full border-2 border-muted border-t-primary" />
     </div>
+  );
+}
+
+function AssistantContinuation() {
+  const location = useLocation();
+  const { data: profile, isFetched, isLoading } = useCitizenProfile();
+  const state = location.state as { assistantHandoff?: unknown } | null;
+  if (isLoading || !isFetched) return <RouteFallback />;
+
+  const needsProfile = profile === null && !wasOnboardingSkipped();
+  return (
+    <Navigate
+      to={needsProfile ? '/welcome/ai' : '/assistant'}
+      replace
+      state={needsProfile
+        ? { from: '/assistant', assistantHandoff: state?.assistantHandoff }
+        : { assistantHandoff: state?.assistantHandoff }}
+    />
   );
 }
 
@@ -142,6 +162,14 @@ export const router = createBrowserRouter([
         <Suspense fallback={<RouteFallback />}>
           <AiOnboardingPage />
         </Suspense>
+      </RequireAuth>
+    )
+  },
+  {
+    path: '/assistant/continue',
+    element: (
+      <RequireAuth>
+        <AssistantContinuation />
       </RequireAuth>
     )
   },

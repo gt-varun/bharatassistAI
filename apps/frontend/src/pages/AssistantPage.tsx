@@ -1,6 +1,6 @@
 import { useTranslation } from 'react-i18next';
 import React, { useEffect, useRef, useState } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { AlertCircle, ArrowUp, Info, MessagesSquare } from 'lucide-react';
 import type { Scheme } from '@bharatassist/shared-types';
@@ -13,6 +13,7 @@ import { cn } from '../lib/utils';
 import { useSpeak } from '../voice';
 import { SchemeRecord } from '../components/scheme/SchemeRecord';
 import { requestInteractionModeChange, useInteractionMode } from '../access/interactionMode';
+import { secureAccountRouteFor } from '../components/assistant/accountNavigation';
 
 interface MessageSource {
   id: string;
@@ -29,6 +30,8 @@ interface Message {
   /** A distinct empty-state — this must never read like a normal answer. */
   noMatch?: boolean;
   failed?: boolean;
+  signInRequired?: boolean;
+  accountRoute?: '/login' | '/signup';
   recommendations?: Array<{ scheme: Scheme; status?: 'eligible' | 'partially_eligible' | 'not_eligible'; matchPercent?: number; matchedCriteria?: string[]; missingCriteria?: string[] }>;
 }
 
@@ -45,20 +48,27 @@ const OPENER_KEYS = ['assistant.opener1', 'assistant.opener2', 'assistant.opener
 export const AssistantPage: React.FC = () => {
   const { t, i18n } = useTranslation();
   const { isAuthenticated } = useAuth();
+  const location = useLocation();
+  const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const schemeSlug = searchParams.get('scheme');
 
-  const [messages, setMessages] = useState<Message[]>([]);
-  const [input, setInput] = useState('');
+  const assistantHandoff = (location.state as {
+    assistantHandoff?: { messages?: Message[]; conversationId?: string | null; input?: string }
+  } | null)?.assistantHandoff;
+
+  const [messages, setMessages] = useState<Message[]>(() => assistantHandoff?.messages ?? []);
+  const [input, setInput] = useState(() => assistantHandoff?.input ?? '');
   const [pending, setPending] = useState(false);
   const [voiceListeningReady, setVoiceListeningReady] = useState(false);
-  const [conversationId, setConversationId] = useState<string | null>(null);
+  const [conversationId, setConversationId] = useState<string | null>(() => assistantHandoff?.conversationId ?? null);
   const interactionMode = useInteractionMode();
   const { say } = useSpeak();
   const explainRequested = searchParams.get('explain') === '1';
   const voicePromptSpoken = useRef(false);
+  const handoffVoiceStarted = useRef(false);
   const explanationStarted = useRef(false);
-  const hydratedHistory = useRef(false);
+  const hydratedHistory = useRef(Boolean(assistantHandoff));
   const endRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
 
@@ -124,6 +134,13 @@ export const AssistantPage: React.FC = () => {
       setVoiceListeningReady(false);
       return;
     }
+    if (assistantHandoff && messages.length > 0) {
+      if (!handoffVoiceStarted.current) {
+        handoffVoiceStarted.current = true;
+        setVoiceListeningReady(true);
+      }
+      return;
+    }
     if (explainRequested || messages.length > 0 || pending) return;
     if (isAuthenticated && !schemeSlug && recentConversations === undefined) return;
     if (recentConversations?.length) {
@@ -137,7 +154,7 @@ export const AssistantPage: React.FC = () => {
       () => setVoiceListeningReady(true),
       () => setVoiceListeningReady(true)
     );
-  }, [explainRequested, interactionMode, isAuthenticated, messages.length, pending, recentConversations, say, schemeSlug, t]);
+  }, [assistantHandoff, explainRequested, interactionMode, isAuthenticated, messages.length, pending, recentConversations, say, schemeSlug, t]);
 
   const send = async (
     text: string,
@@ -150,6 +167,33 @@ export const AssistantPage: React.FC = () => {
 
     if (interactionMode === 'voice') setVoiceListeningReady(false);
     const userMessage: Message = { id: crypto.randomUUID(), role: 'user', text: trimmed };
+
+    const secureAccountRoute = !isAuthenticated ? secureAccountRouteFor(trimmed) : null;
+    if (secureAccountRoute) {
+      const guidance = `${t('profile.signInTitle')}. ${t('profile.signInDesc')}`;
+      const assistantMessage: Message = {
+        id: crypto.randomUUID(),
+        role: 'assistant',
+        text: guidance,
+        signInRequired: true,
+        accountRoute: secureAccountRoute
+      };
+      const continuedMessages = [...messages, userMessage, assistantMessage];
+      setMessages(continuedMessages);
+      setInput('');
+      if (interactionMode === 'voice') {
+        setVoiceListeningReady(false);
+        await say(guidance);
+        navigate(secureAccountRoute, {
+          state: {
+            from: '/assistant/continue',
+            assistantHandoff: { messages: continuedMessages, conversationId, input: '' }
+          }
+        });
+      }
+      return;
+    }
+
     setMessages((prev) => [...prev, userMessage]);
     setInput('');
     setPending(true);
@@ -313,6 +357,19 @@ export const AssistantPage: React.FC = () => {
                     </p>
                   )}
                   <p className="whitespace-pre-wrap">{message.noMatch ? t('assistant.noMatchBody') : message.text}</p>
+
+                  {message.signInRequired && (
+                    <Link
+                      to={message.accountRoute ?? '/login'}
+                      state={{
+                        from: '/assistant/continue',
+                        assistantHandoff: { messages, conversationId, input }
+                      }}
+                      className="mt-3 inline-flex min-h-10 items-center justify-center rounded-md bg-sanction px-3 py-2 text-sm font-semibold text-white hover:bg-sanction/90"
+                    >
+                      {t(message.accountRoute === '/signup' ? 'login.createAccountBtn' : 'common.signIn')}
+                    </Link>
+                  )}
 
                   {/* An answer a citizen can hear instead of read. Only on
                       the assistant's side — nobody needs their own question

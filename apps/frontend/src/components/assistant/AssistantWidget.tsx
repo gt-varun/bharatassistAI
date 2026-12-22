@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Link, useLocation } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import {
   AlertCircle,
@@ -11,6 +11,10 @@ import {
   X
 } from 'lucide-react';
 import { apiClient } from '../../api/client';
+import { useOptionalAuth } from '../../auth/AuthContext';
+import { useInteractionMode } from '../../access/interactionMode';
+import { useSpeak } from '../../voice';
+import { secureAccountRouteFor } from './accountNavigation';
 import { Button } from '../ui/button';
 import { MicButton, SpeakButton } from '../../voice';
 import { cn } from '../../lib/utils';
@@ -28,16 +32,24 @@ interface WidgetMessage {
   sources?: MessageSource[];
   noMatch?: boolean;
   failed?: boolean;
+  signInRequired?: boolean;
+  accountRoute?: '/login' | '/signup';
 }
 
 export const AssistantWidget: React.FC = () => {
   const { t, i18n } = useTranslation();
   const location = useLocation();
+  const navigate = useNavigate();
+  const auth = useOptionalAuth();
+  const interactionMode = useInteractionMode();
+  const { say } = useSpeak();
   const [isOpen, setIsOpen] = useState(false);
   const [messages, setMessages] = useState<WidgetMessage[]>([]);
   const [input, setInput] = useState('');
   const [pending, setPending] = useState(false);
   const [conversationId, setConversationId] = useState<string | null>(null);
+  const [voiceReady, setVoiceReady] = useState(false);
+  const voicePromptSpoken = useRef(false);
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -58,6 +70,12 @@ export const AssistantWidget: React.FC = () => {
       inputRef.current?.focus();
     }
   }, [isOpen, messages, pending]);
+
+  useEffect(() => {
+    if (!isOpen || interactionMode !== 'voice' || messages.length || voicePromptSpoken.current) return;
+    voicePromptSpoken.current = true;
+    void say(t('assistant.voicePrompt')).then(() => setVoiceReady(true), () => setVoiceReady(true));
+  }, [interactionMode, isOpen, messages.length, say, t]);
 
   // Handle ESC key to dismiss widget
   useEffect(() => {
@@ -84,6 +102,29 @@ export const AssistantWidget: React.FC = () => {
       text: trimmed
     };
 
+    const accountRoute = !auth?.isAuthenticated ? secureAccountRouteFor(trimmed) : null;
+    if (accountRoute) {
+      const guidance = `${t('profile.signInTitle')}. ${t('profile.signInDesc')}`;
+      const continuedMessages = [...messages, userMessage, {
+        id: crypto.randomUUID(), role: 'assistant' as const, text: guidance,
+        signInRequired: true, accountRoute
+      }];
+      setMessages(continuedMessages);
+      setInput('');
+      if (interactionMode === 'voice') {
+        setVoiceReady(false);
+        await say(guidance);
+        navigate(accountRoute, {
+          state: {
+            from: '/assistant/continue',
+            assistantHandoff: { messages: continuedMessages, conversationId, input: '' }
+          }
+        });
+      }
+      return;
+    }
+    if (interactionMode === 'voice') setVoiceReady(false);
+
     setMessages((prev) => [...prev, userMessage]);
     setInput('');
     setPending(true);
@@ -109,6 +150,11 @@ export const AssistantWidget: React.FC = () => {
           noMatch: payload?.noMatch
         }
       ]);
+      if (interactionMode === 'voice') {
+        const reply = payload?.message?.content || t('assistant.noAnswer');
+        await say(reply);
+        setVoiceReady(true);
+      }
     } catch {
       setMessages((prev) => [
         ...prev,
@@ -119,6 +165,10 @@ export const AssistantWidget: React.FC = () => {
           failed: true
         }
       ]);
+      if (interactionMode === 'voice') {
+        await say(t('assistant.unreachable'));
+        setVoiceReady(true);
+      }
     } finally {
       setPending(false);
     }
@@ -184,6 +234,9 @@ export const AssistantWidget: React.FC = () => {
               >
                 <Link
                   to={currentSchemeSlug ? `/assistant?scheme=${currentSchemeSlug}` : '/assistant'}
+                  state={(messages.length > 0 || conversationId || input.trim()) ? {
+                    assistantHandoff: { messages, conversationId, input }
+                  } : undefined}
                   onClick={() => setIsOpen(false)}
                 >
                   <Maximize2 className="h-3.5 w-3.5" />
@@ -261,6 +314,20 @@ export const AssistantWidget: React.FC = () => {
 
                     <p className="whitespace-pre-wrap">{m.noMatch ? t('assistant.noMatchBody') : m.text}</p>
 
+                    {m.signInRequired && m.accountRoute && (
+                      <Link
+                        to={m.accountRoute}
+                        state={{
+                          from: '/assistant/continue',
+                          assistantHandoff: { messages, conversationId, input: '' }
+                        }}
+                        onClick={() => setIsOpen(false)}
+                        className="mt-3 inline-flex rounded-lg bg-sanction px-3 py-2 font-semibold text-white hover:bg-sanction/90"
+                      >
+                        {t(m.accountRoute === '/signup' ? 'login.createAccountBtn' : 'common.signIn')}
+                      </Link>
+                    )}
+
                     {m.role === 'assistant' && !m.failed && (
                       <div className="mt-2 flex items-center justify-between border-t border-rule/40 pt-1.5">
                         <SpeakButton text={m.noMatch ? t('assistant.noMatchBody') : m.text} />
@@ -327,9 +394,12 @@ export const AssistantWidget: React.FC = () => {
               <MicButton
                 showTranscript
                 showPrivacyNotice
-                onResult={(spoken) =>
-                  setInput((curr) => (curr ? `${curr} ${spoken}` : spoken))
-                }
+                continuousConversation={interactionMode === 'voice'}
+                autoStart={interactionMode === 'voice' && voiceReady && !pending}
+                idleTimeoutMs={15_000}
+                onResult={(spoken) => interactionMode === 'voice'
+                  ? send(spoken)
+                  : setInput((curr) => (curr ? `${curr} ${spoken}` : spoken))}
               />
 
               <Button

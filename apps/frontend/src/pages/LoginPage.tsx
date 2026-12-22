@@ -8,6 +8,8 @@ import { Input } from '../components/ui/input';
 import { LanguageSelector } from '../components/ui/LanguageSelector';
 import { cn } from '../lib/utils';
 import { MicButton } from '../voice';
+import { useSpeak } from '../voice';
+import { useInteractionMode } from '../access/interactionMode';
 import { BrandMark } from '../components/BrandMark';
 
 type Method = 'otp' | 'password';
@@ -77,6 +79,13 @@ export const LoginPage: React.FC<{ mode?: 'signin' | 'signup' }> = ({ mode = 'si
   const from = requestedDestination && requestedDestination.startsWith('/') && !requestedDestination.startsWith('//') && !/^\/(login|signup)(?:[/?#]|$)/.test(requestedDestination)
     ? requestedDestination
     : '/dashboard';
+  const assistantHandoff = (location.state as { assistantHandoff?: unknown } | null)?.assistantHandoff;
+  const continueAfterAuthentication = () => navigate(from, {
+    replace: true,
+    ...(assistantHandoff ? { state: { assistantHandoff } } : {})
+  });
+  const interactionMode = useInteractionMode();
+  const { say } = useSpeak();
 
   const [method, setMethod] = useState<Method>('otp');
   const [phone, setPhone] = useState('');
@@ -101,6 +110,16 @@ export const LoginPage: React.FC<{ mode?: 'signin' | 'signup' }> = ({ mode = 'si
     tokenFromLink ? 'confirm' : 'off'
   );
   const [resetToken, setResetToken] = useState(tokenFromLink);
+  const [voiceStage, setVoiceStage] = useState<'phone' | 'confirmPhone' | 'otp'>('phone');
+  const [voicePromptReady, setVoicePromptReady] = useState(false);
+
+  const speakThenListen = (prompt: string) => {
+    setVoicePromptReady(false);
+    void say(prompt).then(
+      () => setVoicePromptReady(true),
+      () => setVoicePromptReady(true)
+    );
+  };
 
   useEffect(() => {
     return () => {
@@ -135,29 +154,111 @@ export const LoginPage: React.FC<{ mode?: 'signin' | 'signup' }> = ({ mode = 'si
     return () => window.clearTimeout(timer);
   }, [secondsLeft]);
 
+  useEffect(() => {
+    if (interactionMode !== 'voice' || method !== 'otp' || resetStage !== 'off') {
+      setVoicePromptReady(false);
+      return;
+    }
+
+    const prompt = otpSent
+      ? `${t('login.otpLabel')}. ${t('login.otpSent', { phone })}`
+      : voiceStage === 'confirmPhone'
+        ? `${t('login.mobileLabel')}: ${phone.split('').join(' ')}. ${t('onboarding.confirmQuestion')} ${t('onboarding.confirmYes')}, ${t('login.sendCode')}. ${t('onboarding.confirmChange')}.`
+        : `${t('login.mobileLabel')}. ${t('login.errPhone')}`;
+    speakThenListen(prompt);
+  }, [interactionMode, method, otpSent, phone, resetStage, t, voiceStage]);
+
   const sendOtp = async () => {
     setError('');
+    setVoicePromptReady(false);
     if (phone.replace(/\D/g, '').length < 10) {
       setError(t('login.errPhone'));
+      if (interactionMode === 'voice') speakThenListen(t('login.errPhone'));
       return;
     }
     setBusy(true);
     try {
       await requestOtp(phone);
       setOtpSent(true);
+      setVoiceStage('otp');
       setSecondsLeft(30);
       setNotice(t('login.otpSent', { phone }));
       window.setTimeout(() => otpRef.current?.focus(), 60);
     } catch (err) {
       setError(readableError(err, t('login.errSend')));
+      if (interactionMode === 'voice') speakThenListen(t('login.errSend'));
     } finally {
       setBusy(false);
     }
   };
 
+  const verifySpokenOtp = async (transcript: string) => {
+    const code = digitsFromSpeech(transcript).slice(0, 6);
+    if (code.length !== 6) {
+      speakThenListen(t('login.errOtp'));
+      return;
+    }
+
+    setOtp(code);
+    setError('');
+    setBusy(true);
+    setVoicePromptReady(false);
+    try {
+      if (isRegister) await signUpWithOtp(phone, code);
+      else await signInWithOtp(phone, code);
+      if (savePasskey) {
+        try { await registerPasskey(); }
+        catch { setNotice('Sign-in worked. Passkey setup was not completed; you can try again later.'); }
+      }
+      continueAfterAuthentication();
+    } catch (err) {
+      setError(readableError(err, t('login.errOtp')));
+      if (interactionMode === 'voice') speakThenListen(t('login.errOtp'));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleLoginVoice = (transcript: string) => {
+    setVoicePromptReady(false);
+    if (voiceStage === 'phone') {
+      const digits = digitsFromSpeech(transcript).slice(-10);
+      if (digits.length < 10) {
+        speakThenListen(t('login.errPhone'));
+        return;
+      }
+      setPhone(digits);
+      setVoiceStage('confirmPhone');
+      return;
+    }
+
+    if (voiceStage === 'confirmPhone') {
+      const answer = transcript.toLocaleLowerCase().normalize('NFKC');
+      const yes = /\b(?:yes|yeah|correct|confirm|okay|ok|send)\b|हाँ|हां|ठीक|सही|ಹೌದು|ಸರಿ|ஆம்|சரி|అవును|సరే|അതെ|ശരി|होय|बरोबर|હા|હ্যাঁ|ঠিক|ਹਾਂ|ٹھیک|ہاں/iu.test(answer);
+      const no = /\b(?:no|change|wrong|not correct)\b|नहीं|गलत|ಇಲ್ಲ|ಬೇಡ|இல்லை|வேண்டாம்|కాదు|വേണ്ട|இല്ല|नाही|ચોક્કસ નહીં|না|ਨਹੀਂ|نہیں/iu.test(answer);
+      if (yes) {
+        void sendOtp();
+      } else if (no) {
+        setPhone('');
+        setError('');
+        setVoiceStage('phone');
+      } else {
+        speakThenListen(`${t('onboarding.confirmQuestion')} ${t('onboarding.confirmYes')} ${t('login.sendCode')}. ${t('onboarding.confirmChange')}.`);
+      }
+      return;
+    }
+
+    const code = digitsFromSpeech(transcript).slice(0, 6);
+    if (interactionMode === 'voice') {
+      void verifySpokenOtp(transcript);
+    } else if (code) {
+      setOtp(code);
+    }
+  };
+
   const signInWithPhonePasskey = async () => {
     setError(''); setBusy(true);
-    try { await signInWithPasskey(phone); navigate(from, { replace: true }); }
+    try { await signInWithPasskey(phone); continueAfterAuthentication(); }
     catch (err) { setError(readableError(err, 'Passkey sign-in failed. Try a code instead.')); }
     finally { setBusy(false); }
   };
@@ -167,7 +268,7 @@ export const LoginPage: React.FC<{ mode?: 'signin' | 'signup' }> = ({ mode = 'si
     try {
       if (createAccount) await signUpWithPasskey();
       else await signInWithPasskeyOnly();
-      navigate(from, { replace: true });
+      continueAfterAuthentication();
     } catch (err) {
       setError(readableError(err, createAccount ? 'Passkey signup failed. Try again or use phone verification.' : 'No matching passkey was found. Create an account or use phone verification.'));
     } finally { setBusy(false); }
@@ -189,7 +290,7 @@ export const LoginPage: React.FC<{ mode?: 'signin' | 'signup' }> = ({ mode = 'si
 
       if (resetStage === 'confirm') {
         await confirmPasswordReset(resetToken.trim(), password);
-        navigate(from, { replace: true });
+        continueAfterAuthentication();
         return;
       }
 
@@ -211,7 +312,7 @@ export const LoginPage: React.FC<{ mode?: 'signin' | 'signup' }> = ({ mode = 'si
           await signInWithPassword(email, password);
         }
       }
-      navigate(from, { replace: true });
+      continueAfterAuthentication();
     } catch (err) {
       setError(
         readableError(
@@ -391,10 +492,8 @@ export const LoginPage: React.FC<{ mode?: 'signin' | 'signup' }> = ({ mode = 'si
                         className="w-full"
                         showTranscript
                         showPrivacyNotice
-                        onResult={(transcript) => {
-                          const digits = digitsFromSpeech(transcript).slice(-10);
-                          if (digits) setPhone(digits);
-                        }}
+                        autoStart={interactionMode === 'voice' && voicePromptReady}
+                        onResult={handleLoginVoice}
                       />
                     )}
                   </div>
@@ -428,7 +527,8 @@ export const LoginPage: React.FC<{ mode?: 'signin' | 'signup' }> = ({ mode = 'si
                           className="w-full"
                           showTranscript
                           showPrivacyNotice
-                          onResult={(transcript) => setOtp(digitsFromSpeech(transcript).slice(0, 6))}
+                          autoStart={interactionMode === 'voice' && voicePromptReady}
+                          onResult={handleLoginVoice}
                         />
                       </div>
                       <div className="flex items-center justify-between">

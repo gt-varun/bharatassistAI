@@ -32,7 +32,7 @@ describe('AssistantPage Component Tests', () => {
     delete (window as Window & { SpeechRecognition?: unknown }).SpeechRecognition;
   });
 
-  const renderComponent = (initialEntries = ['/assistant']) => {
+  const renderComponent = (initialEntries: any[] = ['/assistant']) => {
     return render(
       <QueryClientProvider client={queryClient}>
         <AuthProvider>
@@ -58,6 +58,54 @@ describe('AssistantPage Component Tests', () => {
     renderComponent(['/assistant']);
 
     await waitFor(() => expect(screen.getByRole('button', { name: /Listening/i })).toBeDefined());
+  });
+
+  it('restores a compact-widget conversation when opened as a full page', () => {
+    renderComponent([{
+      pathname: '/assistant',
+      state: {
+        assistantHandoff: {
+          conversationId: 'continued-conversation',
+          input: '',
+          messages: [
+            { id: 'user-1', role: 'user', text: 'Show education schemes' },
+            { id: 'assistant-1', role: 'assistant', text: 'Here are some schemes.' }
+          ]
+        }
+      }
+    }]);
+
+    expect(screen.getByText('Show education schemes')).toBeDefined();
+    expect(screen.getByText('Here are some schemes.')).toBeDefined();
+  });
+
+  it('resumes listening in voice mode when a compact conversation opens full page', async () => {
+    localStorage.setItem('bharatassist_interaction_mode', 'voice');
+    (window as Window & { SpeechRecognition?: unknown }).SpeechRecognition = FakeAssistantSpeechRecognition;
+    renderComponent([{
+      pathname: '/assistant',
+      state: {
+        assistantHandoff: {
+          conversationId: 'continued-voice',
+          input: '',
+          messages: [{ id: 'assistant-1', role: 'assistant', text: 'Here are some schemes.' }]
+        }
+      }
+    }]);
+
+    await waitFor(() => expect(screen.getByRole('button', { name: /Listening/i })).toBeDefined());
+  });
+
+  it('offers a secure sign-in action for a guest asking for personal eligibility', async () => {
+    const post = vi.spyOn(apiClient, 'post');
+    renderComponent();
+    const input = screen.getByPlaceholderText(/Ask a question about any government scheme/i);
+    fireEvent.change(input, { target: { value: 'Am I eligible for education schemes?' } });
+    fireEvent.submit(input.closest('form')!);
+
+    expect(await screen.findByText(/Sign in to keep your details/i)).toBeDefined();
+    expect(screen.getByRole('link', { name: /Sign in/i }).getAttribute('href')).toBe('/login');
+    expect(post).not.toHaveBeenCalled();
   });
 
   it('sends question on opener click and displays grounded AI response with sources', async () => {

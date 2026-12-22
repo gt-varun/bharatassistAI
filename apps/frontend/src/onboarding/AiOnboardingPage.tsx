@@ -446,7 +446,7 @@ export const AiOnboardingPage: React.FC = () => {
     if (interactionMode === 'voice') setVoiceListeningReady(false);
     try {
       await save.mutateAsync();
-      navigate(destination, { replace: true });
+      navigate(destination, { replace: true, state: location.state });
     } catch {
       /* Handled by mutation error state */
     }
