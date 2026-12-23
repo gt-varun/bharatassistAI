@@ -34,9 +34,9 @@ import { cn } from '../lib/utils';
 
 /** A labelled row in the record sheet. */
 const Field: React.FC<{ label: string; children: React.ReactNode }> = ({ label, children }) => (
-  <div className="grid gap-1 py-3.5 sm:grid-cols-[10rem_minmax(0,1fr)] sm:gap-6">
+  <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-1 py-3.5 sm:grid-cols-[10rem_minmax(0,1fr)] sm:gap-6">
     <dt className="register pt-0.5">{label}</dt>
-    <dd className="text-[0.9375rem] leading-relaxed text-ink">{children}</dd>
+    <dd className="min-w-0 text-[0.9375rem] leading-relaxed text-ink [overflow-wrap:anywhere]">{children}</dd>
   </div>
 );
 
@@ -630,7 +630,7 @@ export const SchemeDetailsPage: React.FC = () => {
           </div>
 
           {/* Provenance — the trust claim, stated once, in full. */}
-          <div className="mt-4 rounded-lg border border-rule bg-surface p-5">
+          <div className="mt-4 min-w-0 rounded-lg border border-rule bg-surface p-4">
             <p className="register mb-3">{t('schemeDetails.whereFrom')}</p>
             <VerificationStamp scheme={scheme} />
 

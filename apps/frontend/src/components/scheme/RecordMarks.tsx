@@ -150,12 +150,12 @@ export const VerificationStamp: React.FC<{ scheme: Scheme }> = ({ scheme }) => {
   return (
     <div
       className={cn(
-        'stamp animate-stamp-in',
+        'stamp animate-stamp-in w-full min-w-0 max-w-full text-sm',
         stale && 'border-ochre-edge bg-ochre-tint'
       )}
     >
-      <span className={cn('register-strong flex items-center gap-1.5', stale ? 'text-ochre' : 'text-sanction')}>
-        {stale ? <CircleAlert className="h-3 w-3" /> : <CheckCircle2 className="h-3 w-3" />}
+      <span className={cn('flex min-w-0 items-center gap-1.5 text-sm font-medium', stale ? 'text-ochre' : 'text-sanction')}>
+        {stale ? <CircleAlert className="h-3 w-3 shrink-0" /> : <CheckCircle2 className="h-3 w-3 shrink-0" />}
         {needsReview
           ? t('record.notVerified')
           : stale
@@ -167,7 +167,7 @@ export const VerificationStamp: React.FC<{ scheme: Scheme }> = ({ scheme }) => {
           {formatDate(scheme.lastVerifiedAt, i18n.language)}
         </span>
       )}
-      <span className="register text-ink-3">{recordRef(scheme.sourceRef, scheme.slug)}</span>
+      <span title={recordRef(scheme.sourceRef, scheme.slug)} className="line-clamp-2 min-w-0 max-w-full break-all text-xs leading-relaxed text-ink-3">{recordRef(scheme.sourceRef, scheme.slug)}</span>
     </div>
   );
 };

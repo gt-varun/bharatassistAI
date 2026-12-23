@@ -135,6 +135,7 @@ async function listenNative({ language, onPartial, onSpeechActivity }: ListenOpt
     settled = true;
     if (silenceTimer) clearTimeout(silenceTimer);
     await listener.remove().catch(() => undefined);
+    await SpeechRecognition.stop().catch(() => undefined);
     settle(latest.trim());
   };
 
@@ -183,6 +184,7 @@ function listenWeb({ language, onPartial, onSpeechActivity }: ListenOptions): Li
 
   let latest = '';
   let silenceTimer: ReturnType<typeof setTimeout> | undefined;
+  let endFallback: ReturnType<typeof setTimeout> | undefined;
   let settle: (text: string) => void;
   let fail: (error: Error) => void;
   const result = new Promise<string>((resolve, reject) => {
@@ -226,9 +228,12 @@ function listenWeb({ language, onPartial, onSpeechActivity }: ListenOptions): Li
     // Explicitly close the engine: several Chromium builds fire `error`
     // without a following `end`, leaving the next tap stuck in InvalidState.
     try { recogniser.stop(); } catch { /* Some engines already stopped. */ }
-    settle(latest.trim());
+    // Wait for end before opening another recogniser. Some engines omit it,
+    // so a short fallback still allows a retry.
+    endFallback = setTimeout(() => settle(latest.trim()), 250);
   };
   recogniser.onend = () => {
+    if (endFallback) clearTimeout(endFallback);
     if (silenceTimer) clearTimeout(silenceTimer);
     settle(latest.trim());
   };

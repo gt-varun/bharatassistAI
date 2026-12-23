@@ -41,11 +41,9 @@ export class MockOtpProvider implements OtpProvider {
   }
 
   async verifyOtp(phone: string, otp: string): Promise<boolean> {
-    // Local testing bypass, by request — never enable this in a deployed
-    // environment. Real OTP generation/verification below is unaffected;
-    // this only short-circuits verification so a tester doesn't have to
-    // read the generated code out of the server log every time.
-    if (process.env.NODE_ENV === 'test' && otp === '123456') return true;
+    // The local mock code remains reusable across retries and dev restarts.
+    // Production selects Twilio or the unavailable provider below.
+    if (process.env.NODE_ENV !== 'production' && otp === LOCAL_DEVELOPMENT_OTP) return true;
 
     const record = otpStore.get(phone);
     if (!record) return false;

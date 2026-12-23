@@ -73,4 +73,15 @@ test('voice login takes live digits, confirms once and continues hands-free', as
       '6-digit code'
     ]
   });
+  const attempts: string[] = [];
+  await page.route('**/api/auth/verify-otp', route => {
+    attempts.push(route.request().postDataJSON().otp);
+    return route.fulfill({ status: 400, json: { success: false, error: { message: 'Invalid or expired OTP' } } });
+  });
+  await page.waitForTimeout(2200);
+  await respond('zero one zero one');
+  await expect.poll(() => attempts.length).toBe(1);
+  await expect(page.getByLabel('6-digit code', { exact: true })).toHaveValue('');
+  await respond('one two three four five six');
+  await expect.poll(() => attempts).toEqual(['010101', '123456']);
 });

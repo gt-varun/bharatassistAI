@@ -39,6 +39,8 @@ export function useVoiceInput({ onResult, onPartial, recognitionLanguage, contin
   const [error, setError] = useState('');
   const [mode, setMode] = useState<RecognitionMode | null>(null);
   const sessionRef = useRef<ListenSession | null>(null);
+  const handlers = useRef({ onResult, onPartial });
+  handlers.current = { onResult, onPartial };
   const generation = useRef(0);
   const inFlight = useRef(false);
   const [completedTurns, setCompletedTurns] = useState(0);
@@ -95,10 +97,14 @@ export function useVoiceInput({ onResult, onPartial, recognitionLanguage, contin
   }, [clearIdleTimer]);
 
   const stop = useCallback(() => {
+    generation.current++;
+    inFlight.current = false;
     conversationActiveRef.current = false;
     clearIdleTimer();
     idleDeadlineRef.current = null;
     sessionRef.current?.stop();
+    sessionRef.current = null;
+    setState('idle');
   }, [clearIdleTimer]);
 
   const start = useCallback(async () => {
@@ -110,7 +116,7 @@ export function useVoiceInput({ onResult, onPartial, recognitionLanguage, contin
     setPartial('');
     timedOutForSilenceRef.current = false;
     clearIdleTimer();
-    setState('listening');
+    setState('processing');
 
     try {
       const session = await listen({
@@ -120,7 +126,7 @@ export function useVoiceInput({ onResult, onPartial, recognitionLanguage, contin
         onPartial: (text) => {
           if (!current()) return;
           setPartial(text);
-          onPartial?.(text);
+          handlers.current.onPartial?.(text);
           if (text.trim() && idleTimeoutMs > 0) {
             armIdleTimer(true);
           }
@@ -137,6 +143,7 @@ export function useVoiceInput({ onResult, onPartial, recognitionLanguage, contin
         return;
       }
       sessionRef.current = session;
+      setState('listening');
       armIdleTimer();
 
       const text = await session.result;
@@ -155,7 +162,7 @@ export function useVoiceInput({ onResult, onPartial, recognitionLanguage, contin
         clearIdleTimer();
         idleDeadlineRef.current = null;
         setState(continuousConversation ? 'processing' : 'idle');
-        await onResult(text);
+        await handlers.current.onResult(text);
         if (current() && continuousConversation) {
           setState('idle');
           setCompletedTurns(count => count + 1);
@@ -192,6 +199,9 @@ export function useVoiceInput({ onResult, onPartial, recognitionLanguage, contin
   // restart inside onResult can open the old microphone over the new question.
   const previousTurns = useRef(0);
   useEffect(() => {
+    // A new prompt pauses the previous turn, including a recogniser that is
+    // still starting. Late results must never answer the next question.
+    if (!autoStart && previousAutoStartRef.current && continuousConversation) stop();
     const becameReady = autoStart && !previousAutoStartRef.current;
     const resume = completedTurns !== previousTurns.current && conversationActiveRef.current && autoStart;
     previousTurns.current = completedTurns;
@@ -199,7 +209,7 @@ export function useVoiceInput({ onResult, onPartial, recognitionLanguage, contin
     if ((!becameReady && !resume) || !continuousConversation || !mountedRef.current) return;
     conversationActiveRef.current = true;
     void start();
-  }, [autoStart, continuousConversation, start, completedTurns]);
+  }, [autoStart, continuousConversation, start, completedTurns, stop]);
 
   const toggle = useCallback(() => {
     if (continuousConversation && conversationActiveRef.current && state !== 'idle') {

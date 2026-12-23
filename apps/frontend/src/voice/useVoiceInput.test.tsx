@@ -94,6 +94,30 @@ describe('useVoiceInput automatic listening', () => {
     expect(result.current.state).toBe('idle');
   });
 
+  it('discards the old session during a retry prompt and accepts the next answer', async () => {
+    vi.useFakeTimers();
+    (window as Window & { SpeechRecognition?: unknown }).SpeechRecognition = IdleSpeechRecognition;
+    const onResult = vi.fn();
+    const { result, rerender } = renderHook(({ ready }) => useVoiceInput({
+      onResult, continuousConversation: true, autoStart: ready
+    }), { initialProps: { ready: true } });
+    await act(async () => { await Promise.resolve(); await Promise.resolve(); });
+    const old = IdleSpeechRecognition.current!;
+    rerender({ ready: false });
+    await act(async () => { await Promise.resolve(); });
+    expect(result.current.state).toBe('idle');
+    rerender({ ready: true });
+    await act(async () => { await Promise.resolve(); await Promise.resolve(); });
+    expect(IdleSpeechRecognition.current).not.toBe(old);
+    await act(async () => {
+      IdleSpeechRecognition.current?.onresult?.({ resultIndex: 0,
+        results: [{ 0: { transcript: '123456' }, isFinal: true }] });
+      await vi.advanceTimersByTimeAsync(SPEECH_SILENCE_DEBOUNCE_MS);
+    });
+    expect(onResult).toHaveBeenCalledOnce();
+    expect(onResult).toHaveBeenCalledWith('123456');
+  });
+
   it('waits for the spoken answer to finish before reopening the microphone', async () => {
     vi.useFakeTimers();
     (window as Window & { SpeechRecognition?: unknown }).SpeechRecognition = IdleSpeechRecognition;

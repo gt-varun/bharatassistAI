@@ -233,6 +233,9 @@ export const LoginPage: React.FC<{ mode?: 'signin' | 'signup' }> = ({ mode = 'si
       }
       continueAfterAuthentication();
     } catch (err) {
+      otpDigitsRef.current = '';
+      setOtp('');
+      setDigitPreview('');
       setError(readableError(err, t('login.errOtp')));
       if (interactionMode === 'voice') speakThenListen(t('login.errOtp'));
     } finally {
@@ -277,6 +280,9 @@ export const LoginPage: React.FC<{ mode?: 'signin' | 'signup' }> = ({ mode = 'si
       const no = /\b(?:no|change|wrong|not correct)\b|नहीं|गलत|ಇಲ್ಲ|ಬೇಡ|இல்லை|வேண்டாம்|కాదు|വേണ്ട|இല്ല|नाही|ચોક્કસ નહીં|না|ਨਹੀਂ|نہیں/iu.test(answer);
       if (no) {
         setPhone('');
+        phoneDigitsRef.current = '';
+        otpDigitsRef.current = '';
+        setDigitPreview('');
         setError('');
         setVoiceStage('phone');
       } else if (yes) {
@@ -358,6 +364,12 @@ export const LoginPage: React.FC<{ mode?: 'signin' | 'signup' }> = ({ mode = 'si
       }
       continueAfterAuthentication();
     } catch (err) {
+      if (method === 'otp' && otpSent) {
+        otpDigitsRef.current = '';
+        setOtp('');
+        setDigitPreview('');
+        if (interactionMode === 'voice') speakThenListen(t('login.errOtp'));
+      }
       setError(
         readableError(
           err,
