@@ -129,7 +129,8 @@
                        "eligibilityQuestions": "To check eligibility, answer these questions:",
                        "needsReview": "Eligibility review pending",
                        "reviewRequired": "This record has not been reviewed by BharatAssist. Confirm details with the official source.",
-                       "machineTranslationNote": "Machine translated. Check the official source before applying."
+                       "machineTranslationNote": "Machine translated. Check the official source before applying.",
+                       "translationPending": "Translating into your selected language…"
                },
     "search":  {
                    "eyebrow":  "Search the register",

@@ -139,17 +139,28 @@ export const SchemeDetailsPage: React.FC = () => {
       ])
     ].filter(Boolean);
   }, [scheme, guidanceData, similarSchemes]);
-  const { texts: localizedContent, isMachineTranslated } = useLiveTranslation(
+  const { texts: localizedContent, isMachineTranslated, isTranslating } = useLiveTranslation(
     [...detailProseSources, ...supportingSources],
     { context: 'A government scheme record shown to a citizen', enabled: Boolean(scheme) }
   );
   const [localizedName, translatedDescription, benefitSummary, eligibilityPlain] = localizedContent;
-  const description = hasStoredDescription ? storedTranslation.shortDescription : translatedDescription;
+  const waitingForLiveTranslation = i18n.language !== 'en' && isTranslating;
+  const pendingTranslationText = t('record.translationPending');
+  const displayTranslation = (source: string, translated?: string) =>
+    waitingForLiveTranslation && (!translated || translated === source)
+      ? pendingTranslationText
+      : translated || source;
+  const displayName = hasStoredName ? storedTranslation.name : displayTranslation(scheme?.name || '', localizedName);
+  const description = hasStoredDescription
+    ? storedTranslation.shortDescription
+    : displayTranslation(scheme?.fullDescription || scheme?.shortDescription || '', translatedDescription);
+  const displayBenefitSummary = displayTranslation(scheme?.benefitSummary || '', benefitSummary);
+  const displayEligibility = displayTranslation(scheme?.eligibilitySummaryPlain || '', eligibilityPlain);
   const translatedSupporting = localizedContent.slice(detailProseSources.length);
   const localizeRecordText = (source?: string | null) => {
     if (!source) return '';
     const index = supportingSources.indexOf(source);
-    return index >= 0 ? translatedSupporting[index] || source : source;
+    return index >= 0 ? displayTranslation(source, translatedSupporting[index]) : source;
   };
 
   if (isLoading) {
@@ -224,7 +235,7 @@ export const SchemeDetailsPage: React.FC = () => {
           </div>
 
           <h1 className="mt-4 text-balance font-display text-[2rem] font-semibold leading-[1.12] tracking-[-0.025em] text-ink">
-            {localizedName || scheme.name}
+            {displayName}
           </h1>
 
           <p className="mt-3 flex items-center gap-2 text-[0.9375rem] text-ink-2">
@@ -238,11 +249,11 @@ export const SchemeDetailsPage: React.FC = () => {
               <p className="register text-sanction">{t('record.youReceive')}</p>
               {/* The one line most citizens came for — readable, or hearable. */}
               <SpeakButton
-                text={`${localizedName || scheme.name}. ${benefitSummary || t(benefitLabelKey(scheme.benefitType))}`}
+                text={`${displayName}. ${displayBenefitSummary || t(benefitLabelKey(scheme.benefitType))}`}
               />
             </div>
             <p className="mt-1.5 font-display text-xl font-semibold leading-snug text-sanction-deep">
-              {benefitSummary || t(benefitLabelKey(scheme.benefitType))}
+              {displayBenefitSummary || t(benefitLabelKey(scheme.benefitType))}
             </p>
             {scheme.deadline && (
               <p className="mt-3 flex items-center gap-2 text-[0.875rem] text-sanction-deep/80">
@@ -255,6 +266,11 @@ export const SchemeDetailsPage: React.FC = () => {
           </div>
           {isMachineTranslated && (
             <p className="mt-3 text-[0.75rem] text-ink-3">{t('record.machineTranslationNote')}</p>
+          )}
+          {waitingForLiveTranslation && (
+            <p role="status" aria-live="polite" className="mt-3 text-[0.8125rem] leading-relaxed text-ink-3">
+              {pendingTranslationText}
+            </p>
           )}
         </div>
 
@@ -301,9 +317,9 @@ export const SchemeDetailsPage: React.FC = () => {
 
             {/* ---- Eligibility ---- */}
             <TabsContent value="eligibility">
-              {eligibilityPlain ? (
+              {displayEligibility ? (
                 <p className="text-[1rem] leading-[1.7] text-ink-2 text-pretty">
-                  {eligibilityPlain}
+                  {displayEligibility}
                 </p>
               ) : (
                 <p className="text-[1rem] leading-[1.7] text-ink-2">
@@ -511,7 +527,7 @@ export const SchemeDetailsPage: React.FC = () => {
 
           {/* More like this — Similar Schemes (Person 3) */}
           {similarSchemes && similarSchemes.length > 0 && (
-            <section className="mt-12">
+            <section className="mt-12 min-w-0">
               <div className="flex items-center gap-2">
                 <Sparkles className="h-4 w-4 text-sanction" />
                 <h3 className="font-display text-[1.125rem] font-bold text-ink">
@@ -522,14 +538,14 @@ export const SchemeDetailsPage: React.FC = () => {
                 {t('schemeDetails.similarDesc')}
               </p>
 
-              <div className="mt-4 grid gap-3 sm:grid-cols-2">
+              <div className="mt-4 grid min-w-0 gap-3 sm:grid-cols-[repeat(2,minmax(0,1fr))]">
                 {similarSchemes.map((sim) => (
                   <div
                     key={sim.slug}
-                    className="flex flex-col justify-between rounded-xl border border-rule bg-surface p-4 transition-all duration-150 hover:border-sanction hover:shadow-card"
+                    className="flex min-w-0 flex-col justify-between rounded-xl border border-rule bg-surface p-4 transition-all duration-150 hover:border-sanction hover:shadow-card"
                   >
                     <div>
-                      <div className="flex items-center gap-1.5 text-micro text-ink-3">
+                      <div className="flex min-w-0 flex-wrap items-center gap-1.5 text-micro text-ink-3">
                         <StatusMark scheme={sim} />
                         <span className="font-semibold uppercase tracking-wider text-sanction">
                           {sim.level === 'central'
@@ -539,7 +555,7 @@ export const SchemeDetailsPage: React.FC = () => {
                         <span>•</span>
                         <span>{t(benefitLabelKey(sim.benefitType))}</span>
                       </div>
-                      <h4 className="mt-1 font-display text-[0.9375rem] font-bold leading-snug text-ink">
+                      <h4 className="mt-1 min-w-0 font-display text-[0.9375rem] font-bold leading-snug text-ink [overflow-wrap:anywhere]">
                         <Link
                           to={`/schemes/${sim.slug}`}
                           className="hover:text-sanction underline-offset-4 hover:underline"
@@ -547,18 +563,18 @@ export const SchemeDetailsPage: React.FC = () => {
                           {localizeRecordText(sim.name)}
                         </Link>
                       </h4>
-                      <p className="mt-1.5 line-clamp-2 text-[0.8125rem] leading-relaxed text-ink-2">
+                      <p className="mt-1.5 line-clamp-2 min-w-0 text-[0.8125rem] leading-relaxed text-ink-2 [overflow-wrap:anywhere]">
                         {localizeRecordText(sim.benefitSummary || sim.shortDescription)}
                       </p>
                     </div>
 
-                    <div className="mt-4 flex items-center gap-2 border-t border-rule pt-3">
-                      <Button variant="outline" size="sm" className="h-8 flex-1 text-xs" asChild>
+                    <div className="mt-4 grid min-w-0 grid-cols-1 gap-2 border-t border-rule pt-3 sm:grid-cols-2">
+                      <Button variant="outline" size="sm" className="min-w-0 text-xs" asChild>
                         <Link to={`/eligibility?scheme=${sim.slug}`}>
                           {t('schemeDetails.checkEligibility')}
                         </Link>
                       </Button>
-                      <Button variant="ghost" size="sm" className="h-8 text-xs text-ink-2" asChild>
+                      <Button variant="ghost" size="sm" className="min-w-0 text-xs text-ink-2" asChild>
                         <Link to={`/schemes/${sim.slug}`}>{t('common.viewDetails')}</Link>
                       </Button>
                     </div>
@@ -613,7 +629,7 @@ export const SchemeDetailsPage: React.FC = () => {
               {saved ? t('common.saved') : t('record.saveAria')}
             </Button>
 
-            <div className="grid grid-cols-2 gap-2">
+            <div className="grid min-w-0 grid-cols-1 gap-2">
               <Button variant="outline" size="sm" asChild>
                 <Link to={`/compare?schemes=${scheme.slug}`}>
                   <GitCompare className="h-4 w-4 text-ink-3" />

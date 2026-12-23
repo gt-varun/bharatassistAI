@@ -8,7 +8,7 @@ const buttonVariants = cva(
   // give every button a 44px target on touch screens. A marker class rather
   // than an element selector because `asChild` renders these as <a>, <label>
   // and so on, which no element-based rule would ever catch.
-  'ba-btn inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-xl font-sans font-semibold ' +
+  'ba-btn inline-flex min-w-0 items-center justify-center gap-2 whitespace-normal text-center leading-snug rounded-xl font-sans font-semibold [&_svg]:shrink-0 ' +
     'transition-[background-color,border-color,box-shadow,transform] duration-150 ' +
     'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sanction/60 focus-visible:ring-offset-2 ' +
     'focus-visible:ring-offset-paper disabled:pointer-events-none disabled:opacity-45 select-none',
@@ -30,9 +30,9 @@ const buttonVariants = cva(
         link: 'h-auto p-0 text-sanction underline underline-offset-4 decoration-sanction/35 hover:decoration-sanction'
       },
       size: {
-        default: 'h-11 px-4 text-[0.875rem]',
-        sm: 'h-9 px-3.5 text-[0.8125rem]',
-        lg: 'h-12 px-6 text-[0.9375rem]',
+        default: 'min-h-11 h-auto px-4 py-2 text-[0.875rem]',
+        sm: 'min-h-9 h-auto px-3.5 py-2 text-[0.8125rem]',
+        lg: 'min-h-12 h-auto px-6 py-2.5 text-[0.9375rem]',
         icon: 'h-9 w-9 p-0'
       }
     },

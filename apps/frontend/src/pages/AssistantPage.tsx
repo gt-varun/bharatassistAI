@@ -537,7 +537,7 @@ export const AssistantPage: React.FC = () => {
             {pending && (
               <li className="flex justify-start">
                 <div className="flex items-center gap-2 rounded-lg border border-rule bg-surface px-4 py-3">
-                  <span className="register">{t('assistant.checkingRegister')}</span>
+                  <span className="register">{t('assistant.checking')}</span>
                   <span className="flex gap-1">
                     {[0, 1, 2].map((i) => (
                       <span
@@ -571,7 +571,7 @@ export const AssistantPage: React.FC = () => {
         }}
         className="dock-above-tabbar sticky mt-8 bg-paper pb-4 pt-2"
       >
-        <div className="flex items-end gap-2 rounded-lg border border-rule-strong bg-surface p-2 shadow-card transition-[border-color,box-shadow] focus-within:border-sanction focus-within:shadow-focus">
+        <div className="flex min-w-0 flex-wrap items-end gap-2 rounded-lg border border-rule-strong bg-surface p-2 shadow-card transition-[border-color,box-shadow] focus-within:border-sanction focus-within:shadow-focus">
           <label htmlFor="assistant-input" className="sr-only">{t('assistant.askQuestion')}</label>
           <textarea
             ref={inputRef}
@@ -590,23 +590,26 @@ export const AssistantPage: React.FC = () => {
               }
             }}
             placeholder={t('assistant.placeholder')}
-            className="max-h-40 min-h-[2.5rem] flex-1 resize-none bg-transparent px-2 py-2 text-[1rem] text-ink outline-none placeholder:text-ink-4 sm:text-[0.9375rem]"
+            className="max-h-40 min-h-[2.5rem] min-w-[8rem] flex-1 resize-none bg-transparent px-2 py-2 text-[1rem] text-ink outline-none placeholder:text-ink-4 sm:text-[0.9375rem]"
           />
-          <MicButton
-            size="lg"
-            showTranscript
-            forceEnabled
-            continuousConversation={interactionMode === 'voice'}
-            autoStart={interactionMode === 'voice' && voiceListeningReady && !pending}
-            idleTimeoutMs={15_000}
-            onResult={(text) => interactionMode === 'voice' ? void send(text, true) : setInput(text)}
-          />
-          <button type="button" onClick={requestInteractionModeChange} className="whitespace-nowrap text-xs text-sanction underline underline-offset-4">
-            {interactionMode === 'voice' ? t('onboarding.typingMode') : t('onboarding.voiceMode')}
-          </button>
           <Button type="submit" size="icon" disabled={!input.trim() || pending} aria-label={t('assistant.send')}>
             <ArrowUp className="h-4 w-4" />
           </Button>
+          <div className="flex w-full min-w-0 flex-col items-stretch gap-2 border-t border-rule pt-2 sm:w-auto sm:flex-row sm:items-center sm:border-0 sm:pt-0">
+            <MicButton
+              size="lg"
+              className="w-full sm:w-auto"
+              showTranscript
+              forceEnabled
+              continuousConversation={interactionMode === 'voice'}
+              autoStart={interactionMode === 'voice' && voiceListeningReady && !pending}
+              idleTimeoutMs={15_000}
+              onResult={(text) => interactionMode === 'voice' ? void send(text, true) : setInput(text)}
+            />
+            <button type="button" onClick={requestInteractionModeChange} className="min-h-11 self-center px-2 text-center text-xs leading-snug text-sanction underline underline-offset-4">
+              {interactionMode === 'voice' ? t('onboarding.typingMode') : t('onboarding.voiceMode')}
+            </button>
+          </div>
         </div>
         <p className="mt-2 text-[0.8125rem] text-ink-3">
           {t('assistant.disclaimer')}
