@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { MemoryRouter } from 'react-router-dom';
+import { MemoryRouter, useLocation } from 'react-router-dom';
 import { AssistantPage } from './AssistantPage';
 import { AuthProvider } from '../auth/AuthContext';
 import { apiClient, clearAuthTokens } from '../api/client';
@@ -12,6 +12,8 @@ class FakeAssistantSpeechRecognition {
   start() {}
   stop() { this.onend?.(); }
 }
+
+const LocationProbe = () => <output data-testid="location-path">{useLocation().pathname}</output>;
 
 describe('AssistantPage Component Tests', () => {
   let queryClient: QueryClient;
@@ -39,6 +41,7 @@ describe('AssistantPage Component Tests', () => {
         <AuthProvider>
           <MemoryRouter initialEntries={initialEntries}>
             <AssistantPage />
+            <LocationProbe />
           </MemoryRouter>
         </AuthProvider>
       </QueryClientProvider>
@@ -333,6 +336,32 @@ describe('AssistantPage Component Tests', () => {
     expect(await screen.findByText('ಹೊಂದುವ ಯೋಜನೆಗಳು ಸಿಕ್ಕಿವೆ.')).toBeDefined();
     expect(await screen.findByRole('link', { name: 'ಉದಾಹರಣೆ ಯೋಜನೆ' })).toBeDefined();
     expect(post).toHaveBeenCalledWith('/translate', expect.objectContaining({ targetLang: 'kn' }));
+  });
+
+  it('opens the first displayed scheme when asked by its position', async () => {
+    vi.spyOn(apiClient, 'post').mockResolvedValueOnce({
+      data: { success: true, data: {
+        conversationId: null,
+        message: { content: 'I found matching schemes.', sourceSchemeIds: ['scheme-first', 'scheme-second'] },
+        sources: [
+          { id: 'scheme-first', slug: 'scheme-first', name: 'First Scheme' },
+          { id: 'scheme-second', slug: 'scheme-second', name: 'Second Scheme' }
+        ],
+        noMatch: false,
+        intent: 'recommend'
+      } }
+    } as any);
+    vi.spyOn(apiClient, 'get').mockResolvedValueOnce({ data: { success: true, data: { matches: [] } } } as any);
+    renderComponent(['/assistant']);
+
+    const textarea = screen.getByRole('textbox');
+    fireEvent.change(textarea, { target: { value: 'Show schemes for Tamil Nadu' } });
+    fireEvent.submit(textarea.closest('form')!);
+    expect(await screen.findByRole('link', { name: 'First Scheme' })).toBeDefined();
+
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: 'Open the first scheme displayed' } });
+    fireEvent.submit(screen.getByRole('textbox').closest('form')!);
+    await waitFor(() => expect(screen.getByTestId('location-path').textContent).toBe('/schemes/scheme-first'));
   });
 
   it('automatically requests a simple explanation when the scheme action opens the assistant', async () => {
