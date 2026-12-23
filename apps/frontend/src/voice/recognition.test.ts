@@ -36,7 +36,7 @@ describe('voice turn silence handling', () => {
     FakeSpeechRecognition.current = undefined;
   });
 
-  it('submits the captured utterance after one second of silence', async () => {
+  it('submits the captured utterance after two seconds of silence', async () => {
     vi.useFakeTimers();
     (window as Window & { SpeechRecognition?: unknown }).SpeechRecognition = FakeSpeechRecognition;
     const { listen } = await import('./recognition');

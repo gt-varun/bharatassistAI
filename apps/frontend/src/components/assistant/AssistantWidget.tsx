@@ -36,6 +36,15 @@ interface WidgetMessage {
   accountRoute?: '/login' | '/signup';
 }
 
+function requestedSchemeIndex(text: string): number | null {
+  const match = text.toLocaleLowerCase().match(/(?:open|show|select|choose|view|go to|click)(?:\s+me)?\s+(?:the\s+)?(\d+|first|second|third|fourth|fifth|1st|2nd|3rd|4th|5th)\s+(?:scheme|one|result|option)/i)
+    ?? text.toLocaleLowerCase().match(/\b(\d+|first|second|third|fourth|fifth|1st|2nd|3rd|4th|5th)\s+(?:scheme|one|result|option)\b/i);
+  if (!match) return null;
+  const values: Record<string, number> = { first: 1, second: 2, third: 3, fourth: 4, fifth: 5, '1st': 1, '2nd': 2, '3rd': 3, '4th': 4, '5th': 5 };
+  const index = Number.isFinite(Number(match[1])) ? Number(match[1]) : values[match[1]];
+  return index > 0 ? index - 1 : null;
+}
+
 export const AssistantWidget: React.FC = () => {
   const { t, i18n } = useTranslation();
   const location = useLocation();
@@ -101,6 +110,16 @@ export const AssistantWidget: React.FC = () => {
       role: 'user',
       text: trimmed
     };
+
+    const requestedIndex = requestedSchemeIndex(trimmed);
+    const latestSchemes = [...messages].reverse().find((item) => item.role === 'assistant' && item.sources?.length)?.sources;
+    if (requestedIndex !== null && latestSchemes?.[requestedIndex]) {
+      setMessages((prev) => [...prev, userMessage]);
+      setInput('');
+      setIsOpen(false);
+      navigate(`/schemes/${latestSchemes[requestedIndex].slug}`);
+      return;
+    }
 
     const accountRoute = !auth?.isAuthenticated ? secureAccountRouteFor(trimmed) : null;
     if (accountRoute) {
@@ -334,13 +353,16 @@ export const AssistantWidget: React.FC = () => {
 
                         {m.sources && m.sources.length > 0 && (
                           <div className="flex flex-wrap gap-1">
-                            {m.sources.map((s) => (
+                            {m.sources.map((s, index) => (
                               <Link
                                 key={s.slug}
                                 to={`/schemes/${s.slug}`}
                                 onClick={() => setIsOpen(false)}
-                                className="inline-flex items-center gap-0.5 rounded bg-sanction/10 px-1.5 py-0.5 font-mono text-[0.6875rem] font-medium text-sanction hover:underline"
+                                aria-label={s.name}
+                                aria-description={`Result ${index + 1}`}
+                                className="inline-flex items-center gap-1 rounded border border-rule bg-surface px-1.5 py-1 text-[0.6875rem] font-medium text-sanction hover:border-sanction hover:underline"
                               >
+                                <span className="grid h-4 w-4 shrink-0 place-items-center rounded-full bg-sanction-tint text-[0.625rem]">{index + 1}</span>
                                 {s.name}
                                 <ExternalLink className="h-2.5 w-2.5" />
                               </Link>
@@ -393,7 +415,7 @@ export const AssistantWidget: React.FC = () => {
 
               <MicButton
                 showTranscript
-                showPrivacyNotice
+                forceEnabled
                 continuousConversation={interactionMode === 'voice'}
                 autoStart={interactionMode === 'voice' && voiceReady && !pending}
                 idleTimeoutMs={15_000}

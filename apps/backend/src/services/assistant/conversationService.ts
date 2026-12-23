@@ -6,7 +6,7 @@ import { rankSchemes } from '../recommendations/scoringService.js';
 import { searchSchemes, getSchemeBySlugOrId } from '../ai/retrievalService.js';
 import { callAI, buildCacheKey } from '../ai/aiGateway.js';
 import { ASSISTANT_PROMPT_VERSION } from '../ai/prompts.js';
-import { classifyIntent, intentFraming, publicDiscoverySegmentFor, type AssistantIntent } from './intentClassifier.js';
+import { classifyIntent, intentFraming, normalizeAssistantQuery, publicDiscoverySegmentFor, type AssistantIntent } from './intentClassifier.js';
 import { logger } from '../../utils/logger.js';
 
 /**
@@ -156,7 +156,8 @@ export async function handleAssistantMessage(
   input: AssistantMessageInput
 ): Promise<AssistantMessageOutput> {
   const { message, schemeId, userId, language = 'en' } = input;
-  const intent = classifyIntent(message);
+  const searchMessage = normalizeAssistantQuery(message);
+  const intent = classifyIntent(searchMessage);
   const languageKey = language.split('-')[0];
   const featuresByLanguage: Record<string, string> = {
     en: 'I can help you find government schemes for your situation, show profile-based matches, explain eligibility and benefits in simple words, compare schemes, list documents and application steps, and search the scheme register. You can speak or type in your selected language. I cannot submit a government application for you; you apply on the official portal.',
@@ -242,7 +243,7 @@ export async function handleAssistantMessage(
   // request is spoken in a local language and has little catalogue keyword
   // overlap. Put matching public segment records into context before free-text
   // retrieval so weak matches cannot crowd out the requested category.
-  const discoverySegment = intent === 'recommend' ? publicDiscoverySegmentFor(message) : null;
+  const discoverySegment = intent === 'recommend' ? publicDiscoverySegmentFor(searchMessage) : null;
   if (discoverySegment) {
     try {
       const schemes = await SchemeModel.find({
@@ -258,7 +259,7 @@ export async function handleAssistantMessage(
 
   try {
     const { schemes } = await searchSchemes({
-      query: message,
+      query: searchMessage,
       lang: language,
       userId,
       limit: MAX_CONTEXT_SCHEMES
@@ -308,13 +309,13 @@ export async function handleAssistantMessage(
     const systemInstruction = buildSystemInstruction(intent, language);
     const modelPrompt = discoverySegment
       ? `Find public ${discoverySegment.replace('_', ' ')} government schemes from the retrieved records. The citizen asked for category information, not a personal eligibility decision. Do not infer a location, identity, or other details from their speech transcript.`
-      : message;
+      : searchMessage;
 
     // The cache key includes the full context (schemes + profile), not just
     // the raw message — two citizens asking the same words but grounded in
     // different retrieved schemes or different profiles must never share a
     // cached answer.
-    const cacheKey = buildCacheKey([systemInstruction, message, context]);
+    const cacheKey = buildCacheKey([systemInstruction, searchMessage, context]);
 
     try {
       const result = await callAI({

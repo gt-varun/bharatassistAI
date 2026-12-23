@@ -29,7 +29,7 @@ import { detectAutomaticSpeechLanguage, speechLocale, whisperLanguage } from './
 export type RecognitionMode = 'native' | 'web' | 'server' | 'none';
 
 /** Speech is submitted after this much uninterrupted silence. */
-export const SPEECH_SILENCE_DEBOUNCE_MS = 1000;
+export const SPEECH_SILENCE_DEBOUNCE_MS = 2000;
 
 export class MicrophoneDeniedError extends Error {
   constructor() {

@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, renderHook } from '@testing-library/react';
 import '../i18n/config';
 import { useVoiceInput } from './useVoiceInput';
+import { SPEECH_SILENCE_DEBOUNCE_MS } from './recognition';
 
 class IdleSpeechRecognition {
   static current?: IdleSpeechRecognition;
@@ -118,7 +119,7 @@ describe('useVoiceInput automatic listening', () => {
         resultIndex: 0,
         results: [{ 0: { transcript: 'ನನಗೆ education schemes ಬೇಕು' }, isFinal: true }]
       });
-      await vi.advanceTimersByTimeAsync(1_000);
+      await vi.advanceTimersByTimeAsync(SPEECH_SILENCE_DEBOUNCE_MS);
       await Promise.resolve();
     });
     expect(onResult).toHaveBeenCalledOnce();

@@ -253,8 +253,12 @@ export interface AIHealthStatus {
 export const checkAIHealth = async (): Promise<AIHealthStatus> => {
   if (getOllamaBaseUrl()) {
     try {
-      await chatViaOllama({ prompt: 'Reply with the single word: ready', systemInstruction: 'Health check.' });
-      return { provider: 'ollama', reachable: true };
+      // A readiness probe should not queue a model generation or contend with
+      // the citizen's current response. Ollama's tags endpoint checks service
+      // availability without loading/inferencing the configured model.
+      const ollamaRoot = getOllamaBaseUrl().replace(/\/v1$/i, '');
+      const response = await fetch(`${ollamaRoot}/api/tags`, { signal: AbortSignal.timeout(3_000) });
+      return { provider: 'ollama', reachable: response.ok };
     } catch (error) {
       logger.error({ error }, 'Ollama health check failed');
       return { provider: 'ollama', reachable: false };

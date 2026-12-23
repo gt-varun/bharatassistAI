@@ -48,6 +48,14 @@ const PendingSection: React.FC<{ title: string; body: string }> = ({ title, body
   </div>
 );
 
+const FALLBACK_APPLICATION_STEPS = [
+  'Open the official application website linked on this page.',
+  'Create an account or sign in, then find this scheme by its name.',
+  'Read the scheme instructions and complete each required form field.',
+  'Upload the documents requested by the official application form.',
+  'Review the details, submit the form, and save the acknowledgement number.'
+];
+
 export const SchemeDetailsPage: React.FC = () => {
   const { t, i18n } = useTranslation();
   const { idOrSlug = '' } = useParams();
@@ -79,6 +87,9 @@ export const SchemeDetailsPage: React.FC = () => {
     },
     enabled: Boolean(scheme)
   });
+
+  // Safe, generic steps are shown only when a scheme has no verified
+  // field-by-field guide. These never imply scheme-specific eligibility rules.
 
   /*
    * The record's prose, in the reader's language.
@@ -119,6 +130,7 @@ export const SchemeDetailsPage: React.FC = () => {
       ...(scheme.commonMistakes || []),
       guidanceData?.notes || '',
       ...fieldText(guidanceData?.fieldByFieldGuidance || []),
+      ...FALLBACK_APPLICATION_STEPS,
       ...(guidanceData?.commonMistakes || []),
       ...(similarSchemes || []).flatMap((similar) => [
         similar.name,
@@ -407,6 +419,18 @@ export const SchemeDetailsPage: React.FC = () => {
                 </div>
               )}
 
+              <section className="mb-6 rounded-lg border border-sanction-edge bg-sanction-tint p-5">
+                <h3 className="font-display text-[1rem] font-semibold text-sanction-deep">{t('schemeDetails.howToApply')}</h3>
+                <ol className="mt-4 space-y-3">
+                  {FALLBACK_APPLICATION_STEPS.map((step, index) => (
+                    <li key={step} className="flex gap-3 text-[0.875rem] leading-relaxed text-ink">
+                      <span className="grid h-6 w-6 shrink-0 place-items-center rounded-full bg-white text-xs font-semibold text-sanction">{index + 1}</span>
+                      <span>{localizeRecordText(step)}</span>
+                    </li>
+                  ))}
+                </ol>
+              </section>
+
               {/* Field Guidance */}
               {(guidanceData?.fieldByFieldGuidance?.length || scheme.applicationFields?.length) ? (
                 <>
@@ -442,10 +466,10 @@ export const SchemeDetailsPage: React.FC = () => {
                   </ol>
                 </>
               ) : (
-                <PendingSection
-                  title={t('schemeDetails.noWalkthrough')}
-                  body={t('schemeDetails.guidancePending')}
-                />
+                <section className="rounded-lg border border-rule bg-surface p-5">
+                  <h3 className="font-display text-[0.9375rem] font-semibold text-ink">{t('schemeDetails.noWalkthrough')}</h3>
+                  <p className="mt-1.5 text-[0.875rem] leading-relaxed text-ink-2">{t('schemeDetails.guidancePending')}</p>
+                </section>
               )}
 
               {/* Common Mistakes */}
@@ -559,6 +583,20 @@ export const SchemeDetailsPage: React.FC = () => {
         */}
         <aside className="order-2 min-w-0 lg:col-start-2 lg:row-start-1 lg:row-span-2 lg:sticky lg:top-[4.5rem] lg:h-fit lg:self-start">
           <div className="space-y-3 rounded-lg border border-rule bg-surface p-5">
+            {scheme.officialPortalUrl && portalIsOfficial && (
+              <a
+                href={scheme.officialPortalUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="flex min-h-14 items-center justify-between gap-3 rounded-md border-2 border-sanction bg-sanction-tint px-4 py-3 font-semibold text-sanction-deep shadow-card hover:bg-sanction-edge/20 focus-visible:outline focus-visible:outline-2 focus-visible:outline-sanction"
+              >
+                <span className="min-w-0">
+                  <span className="block text-sm">{t('schemeDetails.howToApply')}</span>
+                  <span className="mt-0.5 block truncate font-mono text-xs font-normal">{scheme.officialPortalUrl.replace(/^https?:\/\//, '')}</span>
+                </span>
+                <ExternalLink className="h-4 w-4 shrink-0" />
+              </a>
+            )}
             <Button className="w-full" asChild>
               <Link to={`/eligibility?scheme=${scheme.slug}`}>
                 <Sparkles className="h-4 w-4" />

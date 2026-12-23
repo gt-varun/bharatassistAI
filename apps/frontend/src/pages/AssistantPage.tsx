@@ -43,6 +43,15 @@ interface AssistantMessageResponse {
   intent: string;
 }
 
+function requestedSchemeIndex(text: string): number | null {
+  const match = text.toLocaleLowerCase().match(/(?:open|show|select|choose|view|go to|click)(?:\s+me)?\s+(?:the\s+)?(\d+|first|second|third|fourth|fifth|1st|2nd|3rd|4th|5th)\s+(?:scheme|one|result|option)/i)
+    ?? text.toLocaleLowerCase().match(/\b(\d+|first|second|third|fourth|fifth|1st|2nd|3rd|4th|5th)\s+(?:scheme|one|result|option)\b/i);
+  if (!match) return null;
+  const values: Record<string, number> = { first: 1, second: 2, third: 3, fourth: 4, fifth: 5, '1st': 1, '2nd': 2, '3rd': 3, '4th': 4, '5th': 5 };
+  const index = Number.isFinite(Number(match[1])) ? Number(match[1]) : values[match[1]];
+  return index > 0 ? index - 1 : null;
+}
+
 const OPENER_KEYS = ['assistant.opener1', 'assistant.opener2', 'assistant.opener3', 'assistant.opener4'];
 
 export const AssistantPage: React.FC = () => {
@@ -224,6 +233,16 @@ export const AssistantPage: React.FC = () => {
     if (interactionMode === 'voice') setVoiceListeningReady(false);
     const userMessage: Message = { id: crypto.randomUUID(), role: 'user', text: trimmed };
 
+    const requestedIndex = requestedSchemeIndex(trimmed);
+    const latestSchemes = [...messages].reverse().find((item) => item.role === 'assistant' && item.sources?.length)?.sources;
+    if (requestedIndex !== null && latestSchemes?.[requestedIndex]) {
+      const selected = latestSchemes[requestedIndex];
+      setMessages((prev) => [...prev, userMessage]);
+      setInput('');
+      navigate(`/schemes/${selected.slug}`);
+      return;
+    }
+
     const secureAccountRoute = !isAuthenticated ? secureAccountRouteFor(trimmed) : null;
     if (secureAccountRoute) {
       const guidance = `${t('profile.signInTitle')}. ${t('profile.signInDesc')}`;
@@ -364,7 +383,6 @@ export const AssistantPage: React.FC = () => {
                 <MicButton
                   size="lg"
                   showTranscript
-                  showPrivacyNotice
                   onResult={(text) => void send(text, true)}
                 />
               </div>
@@ -439,12 +457,15 @@ export const AssistantPage: React.FC = () => {
                   {message.sources?.length ? (
                     <p className="hair-top mt-3 flex flex-wrap items-center gap-2 pt-2.5">
                       <span className="register">{t('assistant.drawnFrom')}</span>
-                      {message.sources.map((source) => (
+                      {message.sources.map((source, index) => (
                         <Link
                           key={source.slug}
                           to={`/schemes/${source.slug}`}
-                          className="font-mono text-micro text-sanction underline-offset-4 hover:underline"
+                          aria-label={source.name}
+                          aria-description={`Result ${index + 1}`}
+                          className="inline-flex items-center gap-1 rounded-md border border-rule bg-surface px-2 py-1 text-[0.75rem] text-sanction underline-offset-4 hover:border-sanction hover:underline"
                         >
+                          <span className="grid h-4 w-4 shrink-0 place-items-center rounded-full bg-sanction-tint text-[0.625rem] font-semibold">{index + 1}</span>
                           {source.name}
                         </Link>
                       ))}
@@ -504,55 +525,41 @@ export const AssistantPage: React.FC = () => {
         className="dock-above-tabbar sticky mt-8 bg-paper pb-4 pt-2"
       >
         <div className="flex items-end gap-2 rounded-lg border border-rule-strong bg-surface p-2 shadow-card transition-[border-color,box-shadow] focus-within:border-sanction focus-within:shadow-focus">
-          {interactionMode === 'voice' ? (
-            <div className="flex flex-1 flex-col items-center gap-2 py-2">
-              <p className="text-center text-sm text-ink-2">{t('assistant.voicePrompt')}</p>
+          <label htmlFor="assistant-input" className="sr-only">{t('assistant.askQuestion')}</label>
+          <textarea
+            ref={inputRef}
+            id="assistant-input"
+            rows={1}
+            value={input}
+            onChange={(e) => {
+              setInput(e.target.value);
+              e.target.style.height = 'auto';
+              e.target.style.height = `${Math.min(e.target.scrollHeight, 160)}px`;
+            }}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' && !e.shiftKey) {
+                e.preventDefault();
+                send(input);
+              }
+            }}
+            placeholder={t('assistant.placeholder')}
+            className="max-h-40 min-h-[2.5rem] flex-1 resize-none bg-transparent px-2 py-2 text-[1rem] text-ink outline-none placeholder:text-ink-4 sm:text-[0.9375rem]"
+          />
           <MicButton
             size="lg"
             showTranscript
-            showPrivacyNotice
-            continuousConversation
+            forceEnabled
+            continuousConversation={interactionMode === 'voice'}
             autoStart={interactionMode === 'voice' && voiceListeningReady && !pending}
             idleTimeoutMs={15_000}
-            onResult={(text) => send(text, true)}
+            onResult={(text) => void send(text, true)}
           />
-              <button type="button" onClick={requestInteractionModeChange} className="text-xs text-sanction underline underline-offset-4">
-                {t('onboarding.typingMode')}
-              </button>
-            </div>
-          ) : (
-            <>
-              <label htmlFor="assistant-input" className="sr-only">{t('assistant.askQuestion')}</label>
-              <textarea
-                ref={inputRef}
-                id="assistant-input"
-                rows={1}
-                value={input}
-                onChange={(e) => {
-                  setInput(e.target.value);
-                  e.target.style.height = 'auto';
-                  e.target.style.height = `${Math.min(e.target.scrollHeight, 160)}px`;
-                }}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' && !e.shiftKey) {
-                    e.preventDefault();
-                    send(input);
-                  }
-                }}
-                placeholder={t('assistant.placeholder')}
-                className="max-h-40 min-h-[2.5rem] flex-1 resize-none bg-transparent px-2 py-2 text-[1rem] text-ink outline-none placeholder:text-ink-4 sm:text-[0.9375rem]"
-              />
-              <MicButton showTranscript showPrivacyNotice onResult={(text) => void send(text, true)} />
-              {interactionMode === 'typing' && (
-                <button type="button" onClick={requestInteractionModeChange} className="whitespace-nowrap text-xs text-sanction underline underline-offset-4">
-                  {t('onboarding.voiceMode')}
-                </button>
-              )}
-              <Button type="submit" size="icon" disabled={!input.trim() || pending} aria-label={t('assistant.send')}>
-                <ArrowUp className="h-4 w-4" />
-              </Button>
-            </>
-          )}
+          <button type="button" onClick={requestInteractionModeChange} className="whitespace-nowrap text-xs text-sanction underline underline-offset-4">
+            {interactionMode === 'voice' ? t('onboarding.typingMode') : t('onboarding.voiceMode')}
+          </button>
+          <Button type="submit" size="icon" disabled={!input.trim() || pending} aria-label={t('assistant.send')}>
+            <ArrowUp className="h-4 w-4" />
+          </Button>
         </div>
         <p className="mt-2 text-[0.8125rem] text-ink-3">
           {t('assistant.disclaimer')}

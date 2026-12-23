@@ -525,6 +525,7 @@ export const LoginPage: React.FC<{ mode?: 'signin' | 'signup' }> = ({ mode = 'si
                         className="w-full"
                         showTranscript
                         showPrivacyNotice
+                        forceEnabled
                         continuousConversation={interactionMode === 'voice' && voiceStage === 'phone'}
                         autoStart={interactionMode === 'voice' && voicePromptReady}
                         idleTimeoutMs={15_000}
@@ -571,6 +572,7 @@ export const LoginPage: React.FC<{ mode?: 'signin' | 'signup' }> = ({ mode = 'si
                           className="w-full"
                           showTranscript
                           showPrivacyNotice
+                          forceEnabled
                           continuousConversation={interactionMode === 'voice' && voiceStage === 'otp'}
                           autoStart={interactionMode === 'voice' && voicePromptReady}
                           idleTimeoutMs={15_000}

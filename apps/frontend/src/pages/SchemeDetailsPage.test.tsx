@@ -126,6 +126,17 @@ describe('SchemeDetailsPage Component Tests', () => {
     expect(screen.getByRole('tab', { name: /How to apply/i })).toBeDefined();
   });
 
+  it('shows practical application steps in the apply tab', async () => {
+    vi.spyOn(apiClient, 'get').mockImplementation(async (url: string) => {
+      if (url.includes('/guidance/')) return { data: { success: true, data: mockGuidance } };
+      return { data: { success: true, data: mockScheme } };
+    });
+
+    renderWithProviders('karnataka-vidyasiri-scholarship?tab=apply');
+    expect(await screen.findByText(/Open the official application website/i)).toBeDefined();
+    expect(screen.getByText(/save the acknowledgement number/i)).toBeDefined();
+  });
+
   it('renders not found state when scheme is missing', async () => {
     vi.spyOn(apiClient, 'get').mockRejectedValueOnce(new Error('Not found'));
 

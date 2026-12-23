@@ -58,6 +58,7 @@ describe('AssistantPage Component Tests', () => {
     (window as Window & { SpeechRecognition?: unknown }).SpeechRecognition = FakeAssistantSpeechRecognition;
     renderComponent(['/assistant']);
 
+    expect(screen.getByPlaceholderText(/Ask a question/i)).toBeDefined();
     await waitFor(() => expect(screen.getByRole('button', { name: /Listening/i })).toBeDefined());
   });
 

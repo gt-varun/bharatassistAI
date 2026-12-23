@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { classifyIntent, intentFraming, isEducationRequest, publicDiscoverySegmentFor } from './intentClassifier.js';
+import { classifyIntent, intentFraming, isEducationRequest, normalizeAssistantQuery, publicDiscoverySegmentFor } from './intentClassifier.js';
 
 describe('classifyIntent', () => {
   it('classifies a scheme-discovery question as recommend', () => {
@@ -7,6 +7,8 @@ describe('classifyIntent', () => {
     expect(classifyIntent('What schemes exist for women starting a business?')).toBe('recommend');
     expect(classifyIntent('What are all the education schemes that I am eligible for?')).toBe('recommend');
     expect(classifyIntent('Display all educational schemes')).toBe('recommend');
+    expect(classifyIntent('Give me all the sims related to Tamil Nadu')).toBe('recommend');
+    expect(normalizeAssistantQuery('Give me sims related to Tamil Nadu')).toBe('Give me schemes related to Tamil Nadu');
   });
 
   it('classifies a term/definition question as explain', () => {

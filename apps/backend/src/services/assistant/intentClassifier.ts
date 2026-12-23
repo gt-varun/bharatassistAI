@@ -17,6 +17,11 @@ export type AssistantIntent =
   | 'faq'
   | 'general';
 
+/** Correct a few high-frequency speech-recognition confusions before intent and catalogue search. */
+export function normalizeAssistantQuery(message: string): string {
+  return message.replace(/\b(?:sims?|scheem|skims?)\b/gi, 'schemes').replace(/\b(?:schemez|schemeses)\b/gi, 'schemes');
+}
+
 const PUBLIC_DISCOVERY_SEGMENTS: Array<{ segment: string; pattern: RegExp }> = [
   { segment: 'student', pattern: /education|school|college|student|scholarship|study|tuition|கல்வி|படிப்பு|உதவித்தொகை|மாணவர்|ಶಿಕ್ಷಣ|ವಿದ್ಯಾರ್ಥಿ|ಎಜುಕೇಶನ್|शिक्षा|पढ़ाई|छात्र|विद्यार्थी|విద్య|చదువు|വിദ്യാഭ്യാസം|പഠനം|શિક્ષણ|શિક્ષણ|শিক্ষা|পড়াশোনা|ਸਿੱਖਿਆ|تعلیم/i },
   { segment: 'farmer', pattern: /farmer|farming|agriculture|crop|irrigation|ಕೃಷಿ|ರೈತ|விவசாய|விவசாயி|రైతు|వ్యవసాయ|किसान|खेती|कृषि|کسان|زراعت|കർഷകൻ|കൃഷി|ખેડૂત|ખેતી|কৃষক|কৃষি|ਕਿਸਾਨ|ਖੇਤੀ/i },
@@ -46,6 +51,7 @@ const PUBLIC_DISCOVERY_ALIASES: Record<string, string[]> = {
 
 /** Category-level public scheme discovery without requiring a citizen profile. */
 export function publicDiscoverySegmentFor(message: string): string | null {
+  message = normalizeAssistantQuery(message);
   const detected = PUBLIC_DISCOVERY_SEGMENTS.find(({ pattern }) => pattern.test(message))?.segment;
   if (detected) return detected;
   return Object.entries(PUBLIC_DISCOVERY_ALIASES)
@@ -92,6 +98,7 @@ const INTENT_PATTERNS: IntentPattern[] = [
   {
     intent: 'recommend',
     patterns: [
+      /\bschemes?\b/i,
       /\bwhich schemes?\b/i,
       /\bwhat schemes?\b/i,
       /\bshow\b.*\bschemes?\b/i,
@@ -126,7 +133,7 @@ const INTENT_PATTERNS: IntentPattern[] = [
 
 /** Classifies a citizen's message into a coarse intent bucket. */
 export function classifyIntent(message: string): AssistantIntent {
-  const trimmed = (message || '').trim();
+  const trimmed = normalizeAssistantQuery(message || '').trim();
   if (!trimmed) return 'general';
 
   // Category names can be spoken in a local language or mixed with English.
