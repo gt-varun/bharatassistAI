@@ -1,3 +1,4 @@
+import { toAsciiDigits } from '../lib/digits';
 import type { CitizenProfile } from '@bharatassist/shared-types';
 import type { LucideIcon } from 'lucide-react';
 import { INCOME_BANDS, SEGMENTS, STATES } from '../lib/taxonomy';
@@ -211,8 +212,6 @@ export function matchSpokenChoice(
   return best?.value ?? null;
 }
 
-const DIGIT_ZEROES = [0x0030, 0x0660, 0x06f0, 0x0966, 0x09e6, 0x0a66, 0x0ae6, 0x0b66, 0x0be6, 0x0c66, 0x0ce6, 0x0d66];
-
 const SPOKEN_NUMBER_WORDS: Record<string, Record<string, number>> = {
   en: Object.fromEntries([
     ...['zero','one','two','three','four','five','six','seven','eight','nine','ten','eleven','twelve','thirteen','fourteen','fifteen','sixteen','seventeen','eighteen','nineteen'].map((word, value) => [word, value]),
@@ -224,14 +223,6 @@ const SPOKEN_NUMBER_WORDS: Record<string, Record<string, number>> = {
     अठारह: 18, उन्नीस: 19, बीस: 20, तीस: 30, चालीस: 40, पचास: 50, साठ: 60, सत्तर: 70, अस्सी: 80, नब्बे: 90,
   },
 };
-
-function toAsciiDigits(text: string): string {
-  return Array.from(text, (character) => {
-    const code = character.codePointAt(0)!;
-    const zero = DIGIT_ZEROES.find((candidate) => code >= candidate && code <= candidate + 9);
-    return zero === undefined ? character : String(code - zero);
-  }).join('');
-}
 
 /** First number in a spoken answer; recognizes common script digits and English/Hindi number words. */
 export function parseSpokenNumber(spoken: string, language = 'en'): number | null {

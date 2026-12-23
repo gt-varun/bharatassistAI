@@ -8,6 +8,8 @@ import { useVoiceInput } from './useVoiceInput';
 interface MicButtonProps {
   /** Receives the final transcript. */
   onResult: (text: string) => void | Promise<void>;
+  /** Live preview only. Never submit a partial transcript. */
+  onPartial?: (text: string) => void;
   /** One tap starts a voice conversation that resumes listening after replies. */
   continuousConversation?: boolean;
   /** Start a voice turn without requiring a tap when a spoken prompt is done. */
@@ -37,6 +39,7 @@ interface MicButtonProps {
  */
 export const MicButton: React.FC<MicButtonProps> = ({
   onResult,
+  onPartial,
   continuousConversation = false,
   autoStart = false,
   idleTimeoutMs = 15_000,
@@ -51,6 +54,7 @@ export const MicButton: React.FC<MicButtonProps> = ({
   const interactionMode = useInteractionMode();
   const { mode, supported, state, partial, error, toggle } = useVoiceInput({
     onResult,
+    onPartial,
     recognitionLanguage,
     continuousConversation,
     autoStart,
@@ -91,7 +95,7 @@ export const MicButton: React.FC<MicButtonProps> = ({
             ? 'border-seal bg-seal-tint text-seal'
             : 'border-rule-strong bg-surface text-ink-2 hover:border-sanction hover:text-sanction',
           processing && 'opacity-70',
-          size === 'lg' ? 'h-14 px-6 text-[0.9375rem] font-semibold' : 'h-11 w-11'
+          size === 'lg' ? 'min-h-14 max-w-full px-4 py-2 text-[0.9375rem] font-semibold [overflow-wrap:anywhere]' : 'h-11 w-11'
         )}
       >
         {processing ? (
@@ -113,7 +117,7 @@ export const MicButton: React.FC<MicButtonProps> = ({
         )}
       </button>
 
-      {showTranscript && (partial || error) && (
+      {showTranscript && ((!onPartial && partial) || error) && (
         <p
           role="status"
           aria-live="polite"

@@ -1,4 +1,5 @@
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import type { CitizenProfile } from '@bharatassist/shared-types';
 import { apiClient } from '../api/client';
@@ -25,6 +26,13 @@ export const wasOnboardingSkipped = (): boolean => {
 };
 
 type Answers = Partial<Record<string, string | number>>;
+type View = 'question' | 'stateOnly' | 'review' | 'edit';
+interface WizardPosition {
+  index: number;
+  depth: number;
+  view: View;
+  startKey: string;
+}
 
 /**
  * The wizard's state and its one side effect.
@@ -36,7 +44,20 @@ type Answers = Partial<Record<string, string | number>>;
  */
 export function useOnboarding(initialStepIndex = 0) {
   const queryClient = useQueryClient();
-  const [index, setIndex] = useState(() => Math.min(Math.max(0, initialStepIndex), ONBOARDING_STEPS.length - 1));
+  const location = useLocation();
+  const navigate = useNavigate();
+  // Keep answers in memory. History only contains the position in this run,
+  // so a reload cannot open an empty review or skip the required state.
+  const startKey = useRef(location.key).current;
+  const initialIndex = useRef(initialStepIndex).current;
+  const { wizard, ...routeState } = (location.state ?? {}) as {
+    wizard?: WizardPosition;
+    from?: string;
+    assistantHandoff?: unknown;
+  };
+  const { index, depth, view } = wizard?.startKey === startKey
+    ? wizard
+    : { index: initialIndex, depth: 0, view: 'question' };
   const [answers, setAnswers] = useState<Answers>({});
 
   const steps = ONBOARDING_STEPS;
@@ -55,16 +76,38 @@ export function useOnboarding(initialStepIndex = 0) {
   const answered = step ? answers[step.id] : undefined;
   const canAdvance = !step?.required || answered !== undefined;
 
-  const back = useCallback(() => setIndex((i) => Math.max(0, i - 1)), []);
-  const next = useCallback(
-    () => setIndex((i) => Math.min(steps.length - 1, i + 1)),
-    [steps.length]
-  );
+  const goToStep = (target: number, nextView: View = 'question', replace = false) => {
+    if (target < 0 || target >= steps.length) return;
+    const position: WizardPosition = {
+      index: target, depth: replace ? depth : depth + 1, view: nextView, startKey
+    };
+    navigate(location.pathname + location.search, {
+      replace, state: { ...routeState, wizard: position }
+    });
+  };
+  const next = () => goToStep(index + 1);
+  const back = () => {
+    if (depth > 0) navigate(-1);
+    else if (index > 0) goToStep(index - 1, 'question', true);
+    else navigate('/', { replace: true });
+  };
 
-  const goToStep = useCallback(
-    (targetIndex: number) => setIndex((current) => Math.max(0, Math.min(steps.length - 1, targetIndex))),
-    [steps.length]
-  );
+  // Replace the first question on completion so Back does not reopen the draft.
+  const exiting = useRef(false);
+  const leave = () => {
+    if (depth > 0) {
+      exiting.current = true;
+      navigate(-depth);
+    } else {
+      navigate(routeState.from || '/dashboard', { replace: true, state: routeState });
+    }
+  };
+  useLayoutEffect(() => {
+    if (exiting.current && depth === 0) {
+      exiting.current = false;
+      leave();
+    }
+  }, [depth]);
 
   const applyExtractedProfile = useCallback(
     (profile: Partial<CitizenProfile>) => {
@@ -139,6 +182,8 @@ export function useOnboarding(initialStepIndex = 0) {
     back,
     next,
     goToStep,
+    view,
+    leave,
     applyExtractedProfile,
     save,
     profileDraft

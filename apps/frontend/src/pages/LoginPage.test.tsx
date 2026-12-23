@@ -1,12 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { AuthProvider } from '../auth/AuthContext';
 import { apiClient, clearAuthTokens } from '../api/client';
 import '../i18n/config';
 import { LoginPage } from './LoginPage';
 
-const speechMock = vi.hoisted(() => ({ turns: 0, transcripts: [] as string[] }));
+const speechMock = vi.hoisted(() => ({ turns: 0, transcripts: [] as string[], say: vi.fn(async () => {}) }));
 
 vi.mock('../voice', () => ({
   MicButton: ({ onResult, autoStart }: { onResult: (text: string) => void; autoStart?: boolean }) => (
@@ -22,7 +22,7 @@ vi.mock('../voice', () => ({
       Tap to speak
     </button>
   ),
-  useSpeak: () => ({ say: vi.fn(() => Promise.resolve()), speaking: false, stop: vi.fn(), supported: true, toggle: vi.fn() })
+  useSpeak: () => ({ say: speechMock.say, speaking: false, stop: vi.fn(), supported: true, toggle: vi.fn() })
 }));
 
 const makeSession = (user: Record<string, unknown>) => ({
@@ -54,6 +54,7 @@ describe('LoginPage happy paths', () => {
   beforeEach(() => {
     vi.restoreAllMocks();
     speechMock.turns = 0;
+    speechMock.say.mockClear();
     speechMock.transcripts = [];
     clearAuthTokens();
     localStorage.removeItem('bharatassist_user');
@@ -111,7 +112,8 @@ describe('LoginPage happy paths', () => {
     renderLogin();
 
     const mic = await screen.findByRole('button', { name: 'Tap to speak' });
-    expect(mic.getAttribute('data-auto-start')).toBe('yes');
+    await waitFor(() => expect(mic.getAttribute('data-auto-start')).toBe('yes'));
+    expect(speechMock.say).toHaveBeenCalledTimes(1);
   });
 
   it('guides a voice user through phone confirmation, code delivery, and spoken code verification', async () => {
@@ -128,9 +130,14 @@ describe('LoginPage happy paths', () => {
     renderLogin();
     fireEvent.click(await screen.findByRole('button', { name: 'Tap to speak' }));
     expect(await screen.findByLabelText('Mobile number')).toHaveProperty('value', '9876543210');
+    const spoken = 'nine, eight, seven, six, five, four, three, two, one, zero';
+    await waitFor(() => expect(speechMock.say).toHaveBeenLastCalledWith(expect.stringContaining(spoken)));
 
     fireEvent.click(await screen.findByRole('button', { name: 'Tap to speak' }));
     await screen.findByLabelText('6-digit code');
+    await waitFor(() => expect(speechMock.say).toHaveBeenLastCalledWith('6-digit code'));
+    expect(speechMock.say).toHaveBeenCalledTimes(3);
+    expect(speechMock.say).not.toHaveBeenCalledWith(expect.stringContaining('9876543210'));
     fireEvent.click(await screen.findByRole('button', { name: 'Tap to speak' }));
 
     expect(await screen.findByText('Dashboard is ready')).toBeDefined();
@@ -141,6 +148,21 @@ describe('LoginPage happy paths', () => {
       intent: 'signin',
       preferredLanguage: 'en'
     });
+  });
+
+  it('does not re-prompt while typing and reads a manually entered number as digits once', async () => {
+    localStorage.setItem('bharatassist_interaction_mode', 'voice');
+    vi.spyOn(apiClient, 'post').mockResolvedValueOnce({ data: { success: true } } as any);
+    renderLogin();
+    await waitFor(() => expect(speechMock.say).toHaveBeenCalledTimes(1));
+    const phone = screen.getByLabelText('Mobile number');
+    for (const value of ['7', '789', '7890123456']) fireEvent.change(phone, { target: { value } });
+    fireEvent.click(screen.getByRole('button', { name: 'Send code' }));
+    await screen.findByLabelText('6-digit code');
+    await waitFor(() => expect(speechMock.say).toHaveBeenLastCalledWith(
+      'We sent a 6-digit code to seven, eight, nine, zero, one, two, three, four, five, six.'
+    ));
+    expect(speechMock.say).toHaveBeenCalledTimes(2);
   });
 
   it('keeps listening and accumulates phone and OTP digits across natural speech pauses', async () => {
@@ -174,6 +196,26 @@ describe('LoginPage happy paths', () => {
     expect(post).toHaveBeenNthCalledWith(2, '/auth/verify-otp', {
       phone: '9876543210', otp: '123456', intent: 'signin', preferredLanguage: 'en'
     });
+  });
+
+  it('allows switching from typing to speech and changing the number without sending an OTP', async () => {
+    localStorage.setItem('bharatassist_interaction_mode', 'voice');
+    const post = vi.spyOn(apiClient, 'post');
+    speechMock.transcripts = ['zero 123 four five six', 'not correct', '೭೮೯೦೧೨೩೪೫೬'];
+    renderLogin();
+    const phone = screen.getByLabelText('Mobile number');
+    fireEvent.change(phone, { target: { value: '789' } });
+    const speak = () => fireEvent.click(screen.getByRole('button', { name: 'Tap to speak' }));
+    speak();
+    expect(phone).toHaveProperty('value', '7890123456');
+    speak();
+    expect(phone).toHaveProperty('value', '');
+    speak();
+    expect(phone).toHaveProperty('value', '7890123456');
+    expect(post).not.toHaveBeenCalled();
+    await waitFor(() => expect(speechMock.say).toHaveBeenLastCalledWith(
+      expect.stringContaining('seven, eight, nine, zero, one, two, three, four, five, six')
+    ));
   });
 
   it('registers by email and password, then continues into the app', async () => {

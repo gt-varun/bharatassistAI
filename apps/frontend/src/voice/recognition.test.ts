@@ -51,4 +51,19 @@ describe('voice turn silence handling', () => {
     await expect(session.result).resolves.toContain('education');
     expect(settled).toBe(true);
   });
+
+  it('keeps all interim groups and replaces corrected digits without duplicating earlier groups', async () => {
+    vi.useFakeTimers();
+    (window as Window & { SpeechRecognition?: unknown }).SpeechRecognition = FakeSpeechRecognition;
+    const { listen } = await import('./recognition');
+    const onPartial = vi.fn();
+    const session = await listen({ language: 'en', onPartial });
+    const group = (transcript: string, isFinal = false) => ({ 0: { transcript }, isFinal });
+    const engine = FakeSpeechRecognition.current!;
+    engine.onresult?.({ resultIndex: 0, results: [group('789', true), group('012'), group('3455')] });
+    expect(onPartial).toHaveBeenLastCalledWith('789 012 3455');
+    engine.onresult?.({ resultIndex: 1, results: [group('789', true), group('012', true), group('3456')] });
+    await vi.advanceTimersByTimeAsync(SPEECH_SILENCE_DEBOUNCE_MS);
+    await expect(session.result).resolves.toBe('789 012 3456');
+  });
 });

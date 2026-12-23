@@ -1,5 +1,4 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { useLocation, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { ArrowLeft, ArrowRight, Check, Search } from 'lucide-react';
 import { Button } from '../components/ui/button';
@@ -35,8 +34,6 @@ import { useLiveTranslation } from '../translation';
  */
 export const OnboardingPage: React.FC = () => {
   const { t, i18n } = useTranslation();
-  const navigate = useNavigate();
-  const location = useLocation();
 
   const {
     step,
@@ -48,12 +45,11 @@ export const OnboardingPage: React.FC = () => {
     canAdvance,
     setAnswer,
     back,
+    leave,
     next,
     save
   } = useOnboarding();
 
-  // Where the citizen was originally headed, preserved through sign-in.
-  const destination = (location.state as { from?: string } | null)?.from || '/dashboard';
   const [search, setSearch] = useState('');
 
   // A new question means a fresh filter box.
@@ -88,7 +84,7 @@ export const OnboardingPage: React.FC = () => {
   const finish = async () => {
     try {
       await save.mutateAsync();
-      navigate(destination, { replace: true });
+      leave();
     } catch {
       /* The mutation's error state is rendered below; stay on the step. */
     }
@@ -108,12 +104,12 @@ export const OnboardingPage: React.FC = () => {
    */
   const chooseAndAdvance = (value: string) => {
     setAnswer(step.id, value);
-    if (!isLast) window.setTimeout(next, 200);
+    if (!isLast) next();
   };
 
   const skipEverything = () => {
     markOnboardingSkipped();
-    navigate(destination, { replace: true });
+    leave();
   };
 
   /** Spoken answers, routed by the kind of question on screen. */

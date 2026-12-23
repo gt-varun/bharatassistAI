@@ -181,8 +181,6 @@ function listenWeb({ language, onPartial, onSpeechActivity }: ListenOptions): Li
   recogniser.continuous = true;
   recogniser.maxAlternatives = 1;
 
-  let finalTranscript = '';
-  let interimTranscript = '';
   let latest = '';
   let silenceTimer: ReturnType<typeof setTimeout> | undefined;
   let settle: (text: string) => void;
@@ -194,23 +192,15 @@ function listenWeb({ language, onPartial, onSpeechActivity }: ListenOptions): Li
 
   recogniser.onresult = (event: any) => {
     if (silenceTimer) clearTimeout(silenceTimer);
-    for (let i = event.resultIndex; i < event.results.length; i += 1) {
-      const result = event.results[i];
-      const text = String(result?.[0]?.transcript ?? '').trim();
-      if (!text) continue;
-      if (result.isFinal) {
-        finalTranscript = `${finalTranscript} ${text}`.trim();
-        interimTranscript = '';
-      } else {
-        interimTranscript = text;
-      }
-    }
-    latest = `${finalTranscript} ${interimTranscript}`.trim();
+    // Each event contains the entire session. A recogniser can revise a
+    // previous group of digits or supply several interim groups together.
+    latest = Array.from(event.results, (result: any) => String(result?.[0]?.transcript ?? '').trim())
+      .filter(Boolean).join(' ');
     if (latest) {
       onPartial?.(latest);
       // `onspeechend` is not reliably emitted by Chromium when continuous
       // recognition is enabled. Resetting here means every transcript update
-      // extends the silence window, and a quiet second finalizes the turn.
+      // extends the silence window.
       if (silenceTimer) clearTimeout(silenceTimer);
       silenceTimer = setTimeout(() => {
         try { recogniser.stop(); } catch { /* Engine may have stopped itself. */ }
@@ -223,8 +213,7 @@ function listenWeb({ language, onPartial, onSpeechActivity }: ListenOptions): Li
   };
   recogniser.onspeechend = () => {
     if (silenceTimer) clearTimeout(silenceTimer);
-    // Keep natural pauses inside a sentence, then submit after one full
-    // second of silence so the speaker can finish a thought.
+    // Use the same silence window as transcript updates.
     silenceTimer = setTimeout(() => recogniser.stop(), SPEECH_SILENCE_DEBOUNCE_MS);
   };
   recogniser.onerror = (event: any) => {
@@ -303,7 +292,7 @@ async function listenServer({ language, onProcessing, onSpeechActivity }: Listen
   recorder.start();
 
   // MediaRecorder has no speech boundary events. Measure the live input so
-  // this fallback can finish after one second of quiet, once speech has begun.
+  // this fallback uses the same silence window once speech has begun.
   // If Web Audio is unavailable, the stop button remains available.
   if (window.AudioContext) {
     try {

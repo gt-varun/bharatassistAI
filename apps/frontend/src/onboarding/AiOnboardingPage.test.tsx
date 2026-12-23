@@ -88,7 +88,8 @@ describe('AiOnboardingPage Component Tests', () => {
     fireEvent.click(screen.getByRole('button', { name: /Type my answers/i }));
     fireEvent.click(screen.getByRole('button', { name: /Yes, correct/i }));
     await waitFor(() => expect(screen.getByText(/What should we call you\?/i)).toBeDefined());
-    expect(screen.queryByRole('button', { name: 'Tap to speak' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Tap to speak' }).getAttribute('data-auto-start')).toBe('no');
+    expect(screen.getAllByRole('textbox')).toHaveLength(1);
   });
 
   it('automatically listens after the first question in voice mode and keeps the mic available for 15 seconds', async () => {
@@ -97,6 +98,7 @@ describe('AiOnboardingPage Component Tests', () => {
     await waitFor(() => expect(screen.getByText(/What should we call you\?/i)).toBeDefined());
 
     const voiceButtons = screen.getAllByRole('button', { name: 'Tap to speak' });
+    expect(voiceButtons).toHaveLength(1);
     await waitFor(() => expect(voiceButtons.some((button) => button.getAttribute('data-auto-start') === 'yes')).toBe(true));
     expect(voiceButtons.some((button) => button.getAttribute('data-continuous') === 'yes')).toBe(true);
     expect(voiceButtons.some((button) => button.getAttribute('data-idle-timeout') === '15000')).toBe(true);
@@ -182,7 +184,7 @@ describe('AiOnboardingPage Component Tests', () => {
     });
   });
 
-  it('automatically extracts a spoken story and lets the citizen confirm profile save by voice', async () => {
+  it('accepts a spoken correction only on the review and saves by voice', async () => {
     const spokenStory = voiceState.transcript;
     const post = vi.spyOn(apiClient, 'post').mockResolvedValueOnce({
       data: {
@@ -206,10 +208,18 @@ describe('AiOnboardingPage Component Tests', () => {
     await chooseLanguageAndMode();
     await waitFor(() => expect(screen.getByText(/What should we call you\?/i)).toBeDefined());
 
-    fireEvent.click(screen.getAllByRole('button', { name: 'Tap to speak' })[0]);
-
-    await waitFor(() => expect(screen.getByText(/Here is what we understood/i)).toBeDefined());
-    expect(screen.getByText('Ramesh Kumar')).toBeDefined();
+    voiceState.transcript = 'Ramesh';
+    fireEvent.click(screen.getByRole('button', { name: 'Tap to speak' }));
+    fireEvent.click(screen.getByRole('button', { name: /Yes, correct/i }));
+    expect(post).not.toHaveBeenCalled();
+    expect(screen.getAllByRole('textbox')).toHaveLength(1);
+    fireEvent.click(screen.getByRole('button', { name: 'Madhya Pradesh' }));
+    fireEvent.click(screen.getByRole('button', { name: /Yes, correct/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Continue with state only/i }));
+    await screen.findByText(/Here is what we understood/i);
+    voiceState.transcript = spokenStory;
+    fireEvent.click(screen.getByRole('button', { name: 'Tap to speak' }));
+    expect(await screen.findByText('Ramesh Kumar')).toBeDefined();
     expect(screen.getByText('Madhya Pradesh')).toBeDefined();
 
     voiceState.transcript = 'Yes, save my details';

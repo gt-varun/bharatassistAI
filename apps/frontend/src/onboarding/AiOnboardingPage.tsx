@@ -1,19 +1,16 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { useLocation } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import {
   ArrowLeft,
   ArrowRight,
   Bot,
   Check,
-  Loader2,
-  Mic,
   HelpCircle,
   PhoneCall,
   Volume2,
   VolumeX,
   Sparkles,
-  Search,
   Building2,
   Users,
   Edit2,
@@ -49,9 +46,7 @@ interface PendingConfirmation {
 export const AiOnboardingPage: React.FC = () => {
   const { t, i18n } = useTranslation();
   const auth = useOptionalAuth();
-  const navigate = useNavigate();
   const location = useLocation();
-  const destination = (location.state as { from?: string } | null)?.from || '/dashboard';
 
   const startingMode = getInteractionMode();
   const {
@@ -64,25 +59,27 @@ export const AiOnboardingPage: React.FC = () => {
     back,
     next,
     goToStep,
+    view,
+    leave,
+    answered,
     applyExtractedProfile,
     save,
     profileDraft
   } = useOnboarding(startingMode ? 2 : 0);
 
   // Mode and conversational states
-  const [showSummary, setShowSummary] = useState(false);
+  const showSummary = view === 'review';
   const [showHelpModal, setShowHelpModal] = useState(false);
   const [textInput, setTextInput] = useState('');
-  const [storyInput, setStoryInput] = useState('');
-  const [storyError, setStoryError] = useState(false);
   const [extractingStory, setExtractingStory] = useState(false);
-  const [stateSearch, setStateSearch] = useState('');
+  const [inputError, setInputError] = useState(false);
   const [simplifiedExplanation, setSimplifiedExplanation] = useState<string | null>(null);
   const [pendingConfirmation, setPendingConfirmation] = useState<PendingConfirmation | null>(null);
-  const [stateOnlyOnboarding, setStateOnlyOnboarding] = useState(false);
-  const [autoSpeakEnabled, setAutoSpeakEnabled] = useState(true);
+  const [autoSpeakEnabled, setAutoSpeakEnabled] = useState(startingMode !== 'typing');
   const [interactionMode, setInteractionMode] = useState<'voice' | 'typing' | null>(startingMode);
-  const [voiceListeningReady, setVoiceListeningReady] = useState(false);
+  const [listeningKey, setListeningKey] = useState<string | null>(null);
+  const voiceListeningReady = listeningKey === location.key;
+  const setVoiceListeningReady = (ready: boolean) => setListeningKey(ready ? location.key : null);
   const voicePromptTokenRef = useRef(0);
 
   const { say, speaking: isSpeaking, stop } = useSpeak();
@@ -90,10 +87,8 @@ export const AiOnboardingPage: React.FC = () => {
     context: 'Indian state and union territory names',
     enabled: step?.id === 'state'
   });
-  const chatEndRef = useRef<HTMLDivElement>(null);
-  const inputRef = useRef<HTMLInputElement>(null);
 
-  const languages = getAvailableLanguages();
+  const languages = useMemo(getAvailableLanguages, []);
 
   const speakThenListen = useCallback((text: string) => {
     if (interactionMode !== 'voice') return;
@@ -103,7 +98,7 @@ export const AiOnboardingPage: React.FC = () => {
       () => { if (voicePromptTokenRef.current === token) setVoiceListeningReady(true); },
       () => { if (voicePromptTokenRef.current === token) setVoiceListeningReady(true); }
     );
-  }, [interactionMode, say]);
+  }, [interactionMode, say, location.key]);
 
   /** Choice labels in current language */
   const labelFor = useCallback(
@@ -122,12 +117,16 @@ export const AiOnboardingPage: React.FC = () => {
   const questionText = step ? t(step.questionKey) : '';
   const noteText = step?.noteKey ? t(step.noteKey) : '';
 
-  // Auto-scroll when conversation advances
+  // Restore the answer on Back, Forward and Edit. Never carry a confirmation
+  // or a speech error from another question into the current one.
   useEffect(() => {
-    if (typeof chatEndRef.current?.scrollIntoView === 'function') {
-      chatEndRef.current.scrollIntoView({ behavior: 'smooth' });
-    }
-  }, [index, pendingConfirmation, showSummary, simplifiedExplanation]);
+    setPendingConfirmation(null);
+    setSimplifiedExplanation(null);
+    setInputError(false);
+    setShowHelpModal(false);
+    setTextInput(step.kind === 'choice' ? '' : String(answered ?? ''));
+    document.documentElement.scrollTop = 0;
+  }, [location.key]);
 
   // Read question aloud when step changes if autoSpeak is enabled
   useEffect(() => {
@@ -139,13 +138,6 @@ export const AiOnboardingPage: React.FC = () => {
       setVoiceListeningReady(true);
     }
   }, [index, questionText, autoSpeakEnabled, interactionMode, showSummary, pendingConfirmation, say, speakThenListen]);
-
-  // Clean up simplified explanation when step changes
-  useEffect(() => {
-    setSimplifiedExplanation(null);
-    setTextInput('');
-    setStateSearch('');
-  }, [index]);
 
   /** Formats a raw value into a human-readable display string */
   const formatDisplayValue = useCallback(
@@ -234,26 +226,18 @@ export const AiOnboardingPage: React.FC = () => {
       setAutoSpeakEnabled(selectedMode === 'voice');
     }
 
-    if (stateOnlyOnboarding && confirmedStepId === 'state') {
-      setStateOnlyOnboarding(false);
-      if (interactionMode === 'voice') setVoiceListeningReady(false);
-      setShowSummary(true);
-      return;
-    }
-
-    if (isLast) {
-      if (interactionMode === 'voice') setVoiceListeningReady(false);
-      setShowSummary(true);
-    } else {
-      next();
-    }
+    if (view === 'edit') back();
+    else if (isLast || view === 'stateOnly') goToStep(index, 'review');
+    else next();
   };
 
   /** Rejects the pending value and allows re-answering */
   const rejectPendingValue = () => {
     if (interactionMode === 'voice') setVoiceListeningReady(false);
+    if (pendingConfirmation && step.kind !== 'choice') {
+      setTextInput(String(pendingConfirmation.rawValue));
+    }
     setPendingConfirmation(null);
-    inputRef.current?.focus();
   };
 
   /** Direct button selection (choice questions) */
@@ -281,9 +265,7 @@ export const AiOnboardingPage: React.FC = () => {
         setAnswer('language', matched.code);
         next();
       } else if (spoken.trim()) {
-        // Keep the transcript visible so the person can retry or choose a
-        // language from the native-name buttons below.
-        setTextInput(spoken.trim());
+        setInputError(true);
       }
       return;
     }
@@ -298,7 +280,7 @@ export const AiOnboardingPage: React.FC = () => {
       if (matchedState) {
         promptConfirmation(matchedState);
       } else {
-        setTextInput(spoken);
+        setInputError(true);
       }
       return;
     }
@@ -308,7 +290,7 @@ export const AiOnboardingPage: React.FC = () => {
       if (parsed !== null) {
         promptConfirmation(parsed.age);
       } else {
-        setTextInput(spoken);
+        setInputError(true);
       }
       return;
     }
@@ -318,7 +300,7 @@ export const AiOnboardingPage: React.FC = () => {
       if (matched) {
         promptConfirmation(matched);
       } else {
-        setTextInput(spoken);
+        setInputError(true);
       }
       return;
     }
@@ -355,38 +337,30 @@ export const AiOnboardingPage: React.FC = () => {
     }
   };
 
-  /** Manual text submission */
-  const handleTextSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!textInput.trim() || !step) return;
-
-    if (step.id === 'language') {
-      const heard = textInput.toLocaleLowerCase(i18n.language).trim();
-      const matched = languages.find((language) =>
-        [language.name, language.nativeName, language.code].some((label) =>
-          heard.includes(label.toLocaleLowerCase(i18n.language))
-        )
+  const handleTextSubmit = (event: React.FormEvent) => {
+    event.preventDefault();
+    const value = textInput.trim();
+    if (!value) return;
+    if (step.id === 'state') {
+      const exact = filteredStates.find(({ label, value: state }) =>
+        [label, state].some(name => name.toLocaleLowerCase() === value.toLocaleLowerCase())
       );
-      if (matched) promptConfirmation(matched.code);
-      return;
+      const match = exact ?? (filteredStates.length === 1 ? filteredStates[0] : undefined);
+      if (match) promptConfirmation(match.value);
+      else setInputError(true);
+    } else if (step.kind === 'number') {
+      const parsed = parseSpokenAgeOrBirthYear(value, i18n.language);
+      if (parsed) promptConfirmation(parsed.age);
+      else setInputError(true);
+    } else {
+      promptConfirmation(value);
     }
-
-    if (step.id === 'age') {
-      const parsed = parseSpokenAgeOrBirthYear(textInput, i18n.language);
-      if (parsed !== null) {
-        promptConfirmation(parsed.age);
-      }
-      return;
-    }
-
-    promptConfirmation(textInput.trim());
-    setTextInput('');
   };
 
-  /** Let someone describe their situation naturally, then review every extracted field. */
-  const extractStory = async (spokenStory = storyInput) => {
-    if (spokenStory.trim().length < 8 || extractingStory) return;
-    setStoryError(false);
+  /** Only the final review accepts a spoken correction to multiple fields. */
+  const extractStory = async (spokenStory: string) => {
+    if (extractingStory) return;
+    setInputError(false);
     setExtractingStory(true);
     try {
       const response = await apiClient.post('/profile/extract-story', {
@@ -396,17 +370,9 @@ export const AiOnboardingPage: React.FC = () => {
       const extracted = response.data?.data?.profile;
       if (!extracted || typeof extracted !== 'object') throw new Error('Profile was not returned');
       applyExtractedProfile(extracted);
-      setStoryInput('');
-
-      if (!extracted.currentState) {
-        const stateStep = steps.findIndex((item) => item.id === 'state');
-        if (stateStep >= 0) goToStep(stateStep);
-      } else {
-        if (interactionMode === 'voice') setVoiceListeningReady(false);
-        setShowSummary(true);
-      }
     } catch {
-      setStoryError(true);
+      setInputError(true);
+      speakThenListen(t('onboarding.storyError'));
     } finally {
       setExtractingStory(false);
     }
@@ -446,7 +412,7 @@ export const AiOnboardingPage: React.FC = () => {
     if (interactionMode === 'voice') setVoiceListeningReady(false);
     try {
       await save.mutateAsync();
-      navigate(destination, { replace: true, state: location.state });
+      leave();
     } catch {
       /* Handled by mutation error state */
     }
@@ -471,63 +437,37 @@ export const AiOnboardingPage: React.FC = () => {
     else say(t('onboarding.voiceSummaryRetry'));
   };
 
-  /** Let a citizen skip optional questions while preserving required location. */
   const handleSkipAll = () => {
-    if (profileDraft.currentState) {
-      if (interactionMode === 'voice') setVoiceListeningReady(false);
-      setShowSummary(true);
-      return;
-    }
-    const stateStep = steps.findIndex((item) => item.id === 'state');
-    if (stateStep >= 0) {
-      setStateOnlyOnboarding(true);
-      setShowSummary(false);
-      setPendingConfirmation(null);
-      goToStep(stateStep);
-    }
+    if (profileDraft.currentState) goToStep(index, 'review');
+    else goToStep(steps.findIndex(item => item.id === 'state'), 'stateOnly');
   };
 
   // Filtered states for state picker
   const filteredStates = useMemo(() => {
-    if (!stateSearch.trim()) return STATES.slice(0, 8).map((value) => ({
-      value,
-      label: localizedStates[STATES.indexOf(value)] || value
-    }));
-    const q = stateSearch.toLowerCase();
+    const q = textInput.trim().toLowerCase();
     return STATES.flatMap((value, index) => {
       const label = localizedStates[index] || value;
       return value.toLowerCase().includes(q) || label.toLowerCase().includes(q)
         ? [{ value, label }]
         : [];
     });
-  }, [stateSearch, localizedStates]);
+  }, [textInput, localizedStates]);
 
   return (
     <div className="flex min-h-screen min-h-dvh flex-col bg-paper">
       {/* Header Bar */}
       <header className="sticky top-0 z-20 border-b border-rule bg-paper/90 px-4 py-3 backdrop-blur-md">
-        <div className="mx-auto flex max-w-3xl items-center justify-between">
-          <Button
-            variant="ghost"
-            size="sm"
-            asChild
-            className="text-ink-2 hover:text-ink"
-          >
-            <Link to="/welcome" state={{ from: destination }}>
-              <ArrowLeft className="mr-1.5 h-4 w-4" />
-              {t('common.back')}
-            </Link>
+        <div className="mx-auto flex max-w-3xl items-center justify-between gap-2">
+          <Button variant="ghost" size="sm" onClick={back} disabled={save.isPending}
+            aria-label={t('common.back')} className="px-2 text-ink-2 hover:text-ink">
+            <ArrowLeft className="h-5 w-5 rtl:rotate-180" />
+            <span className="hidden sm:inline">{t('common.back')}</span>
           </Button>
-
-          <div className="flex items-center gap-2">
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-sanction/10 px-3 py-1 font-mono text-micro font-semibold text-sanction">
-              <Sparkles className="h-3.5 w-3.5" />
-              {t('onboarding.aiTitle')}
-            </span>
-          </div>
-
-          <div className="flex items-center gap-2">
-            <LanguageSelector variant="compact" />
+          <span className="min-w-0 flex-1 text-sm font-semibold text-sanction sm:text-center sm:text-base">
+            {t('onboarding.aiTitle')}
+          </span>
+          <div className="flex shrink-0 items-center gap-1">
+            <LanguageSelector variant="compact" className="w-auto max-w-28 px-2 sm:max-w-40" />
             <Button
               variant="ghost"
               size="icon"
@@ -546,15 +486,6 @@ export const AiOnboardingPage: React.FC = () => {
               )}
             </Button>
 
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => setShowHelpModal(true)}
-              className="gap-1.5 text-sm text-ink-2 hover:text-sanction"
-            >
-              <HelpCircle className="h-3.5 w-3.5" />
-              <span className="hidden xs:inline">{t('onboarding.needHelp')}</span>
-            </Button>
           </div>
         </div>
       </header>
@@ -581,13 +512,13 @@ export const AiOnboardingPage: React.FC = () => {
 
         {/* -------------------- Conversation Area -------------------- */}
         {!showSummary ? (
-          <div className="flex-1 space-y-5">
+          <div className="space-y-4 [overflow-wrap:anywhere]">
             {/* AI Message Bubble */}
             <div className="flex items-start gap-3">
-              <div className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-sanction text-white shadow-card">
+              <div className="hidden h-8 w-8 shrink-0 sm:grid place-items-center rounded-full bg-sanction text-white shadow-card">
                 <Bot className="h-4 w-4" />
               </div>
-              <div className="max-w-[92%] rounded-2xl rounded-tl-none border border-rule bg-surface p-5 shadow-card sm:p-6">
+              <div className="min-w-0 flex-1 rounded-2xl sm:rounded-tl-none border border-rule bg-surface p-5 shadow-card sm:p-6">
                 <div className="flex items-start justify-between gap-2">
                   <h2 className="font-display text-[1.25rem] font-semibold leading-snug text-ink sm:text-[1.375rem]">
                     {questionText}
@@ -602,8 +533,8 @@ export const AiOnboardingPage: React.FC = () => {
                 )}
 
                 {step?.id === 'age' && (
-                  <p className="mt-2 text-micro text-ink-3">
-                    💡 {t('onboarding.birthYearHint')}
+                  <p className="mt-2 text-sm text-ink-3">
+                    {t('onboarding.birthYearHint')}
                   </p>
                 )}
 
@@ -644,17 +575,13 @@ export const AiOnboardingPage: React.FC = () => {
                   <div className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-sanction text-white">
                     <Check className="h-4 w-4" />
                   </div>
-                  <div className="flex-1">
+                  <div className="min-w-0 flex-1">
                     <p className="font-display text-[1rem] font-semibold text-ink">
                       {t('onboarding.aiUnderstoodPrompt', {
                         field: pendingConfirmation.fieldLabel,
                         value: pendingConfirmation.displayValue
                       })}
                     </p>
-                    <p className="mt-1 text-xs text-ink-2">
-                      {t('onboarding.confirmQuestion')}
-                    </p>
-
                     {interactionMode !== 'typing' && (
                       <div className="mt-3">
                         <MicButton
@@ -672,7 +599,7 @@ export const AiOnboardingPage: React.FC = () => {
                       <Button
                         type="button"
                         onClick={confirmPendingValue}
-                        className="bg-sanction text-white hover:bg-sanction/90"
+                        className="h-auto min-h-11 max-w-full whitespace-normal py-2 bg-sanction text-white hover:bg-sanction/90"
                       >
                         <Check className="mr-1.5 h-4 w-4" />
                         {t('onboarding.confirmYes')}
@@ -681,7 +608,7 @@ export const AiOnboardingPage: React.FC = () => {
                         type="button"
                         variant="outline"
                         onClick={rejectPendingValue}
-                        className="border-rule-strong text-ink hover:bg-rule/30"
+                        className="h-auto min-h-11 max-w-full whitespace-normal py-2 border-rule-strong text-ink hover:bg-rule/30"
                       >
                         <RotateCcw className="mr-1.5 h-4 w-4" />
                         {t('onboarding.confirmChange')}
@@ -695,75 +622,10 @@ export const AiOnboardingPage: React.FC = () => {
             {/* -------------------- Interactive Input Modes -------------------- */}
             {!pendingConfirmation && step && (
               <div className="space-y-4 pt-2">
-                {step.id === 'name' && (
-                <section className="rounded-2xl border border-sanction-edge bg-sanction-tint/40 p-5 sm:p-6">
-                    <div className="flex items-start gap-3">
-                      <div className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-sanction text-white">
-                        <Mic className="h-5 w-5" aria-hidden="true" />
-                      </div>
-                      <div className="min-w-0 flex-1">
-                        <h3 className="font-display text-[1.125rem] font-semibold text-ink">
-                          {t('onboarding.aiTitle')}
-                        </h3>
-                        <p className="mt-1.5 text-base leading-relaxed text-ink-2">
-                          {t('onboarding.aiDesc')}
-                        </p>
-                      </div>
-                    </div>
-                    <div className="mt-5 space-y-3">
-                      <textarea
-                        value={storyInput}
-                        onChange={(event) => {
-                          setStoryInput(event.target.value);
-                          setStoryError(false);
-                        }}
-                        rows={3}
-                        aria-label={t('onboarding.storyPlaceholder')}
-                        maxLength={3000}
-                        placeholder={t('onboarding.storyPlaceholder')}
-                        className="min-h-32 w-full resize-y rounded-xl border border-rule-strong bg-surface px-4 py-4 text-[1.0625rem] leading-relaxed text-ink outline-none placeholder:text-ink-4 focus:border-sanction focus:ring-4 focus:ring-sanction/12"
-                      />
-                      {interactionMode !== 'typing' && (
-                        <MicButton
-                          size="lg"
-                          showTranscript
-                          className="w-full"
-                          onResult={(spoken) => {
-                            const completeStory = `${storyInput}${storyInput ? ' ' : ''}${spoken}`.trim();
-                            setStoryInput(completeStory);
-                            setStoryError(false);
-                            void extractStory(completeStory);
-                          }}
-                        />
-                      )}
-                    </div>
-                    <p className="mt-3 max-w-3xl text-sm leading-relaxed text-ink-3">
-                      {t('onboarding.storyPrivacy')}
-                    </p>
-                    {storyError && (
-                      <p role="alert" className="mt-2 text-[0.8125rem] text-seal">
-                        {t('onboarding.storyError')}
-                      </p>
-                    )}
-                    <Button
-                      type="button"
-                      className="mt-4 min-h-12 w-full px-5 text-base sm:w-auto"
-                      disabled={storyInput.trim().length < 8 || extractingStory}
-                      onClick={() => void extractStory()}
-                    >
-                      {extractingStory && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-                      {extractingStory ? t('common.working') : t('onboarding.storyExtract')}
-                    </Button>
-                  </section>
-                )}
-
                 {/* 1. Categorical / Choice Options */}
                 {step.kind === 'choice' && step.choices && (
                   <div
-                    className={cn(
-                      'grid gap-2.5',
-                      step.columns === 2 ? 'grid-cols-2' : 'grid-cols-1 sm:grid-cols-2'
-                    )}
+                    className="grid grid-cols-1 gap-2.5 sm:grid-cols-2"
                   >
                     {step.choices.map((choice) => {
                       const Icon = choice.icon;
@@ -771,9 +633,10 @@ export const AiOnboardingPage: React.FC = () => {
                       return (
                         <div
                           key={choice.value}
-                          className="flex items-center gap-2 rounded-xl border border-rule-strong bg-surface p-2 transition-all hover:border-sanction hover:bg-sanction-tint hover:shadow-card"
+                          className={cn('flex min-w-0 items-center gap-2 rounded-xl border bg-surface p-2 hover:border-sanction hover:bg-sanction-tint',
+                            answered === choice.value ? 'border-sanction bg-sanction-tint' : 'border-rule-strong')}
                         >
-                          <button type="button" onClick={() => handleSelectChoice(choice.value)} className="flex min-h-12 flex-1 items-center gap-3 p-1.5 text-left active:scale-[0.99]">
+                          <button type="button" aria-pressed={answered === choice.value} onClick={() => handleSelectChoice(choice.value)} className="flex min-h-12 flex-1 items-center gap-3 p-1.5 text-left active:scale-[0.99]">
                             {Icon ? (
                               <div className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-sanction/10 text-sanction"><Icon className="h-5 w-5" /></div>
                             ) : (
@@ -811,77 +674,61 @@ export const AiOnboardingPage: React.FC = () => {
                   </div>
                 )}
 
-                {/* 3. State Search / Chips Choice */}
-                {step.kind === 'searchChoice' && step.id === 'state' && (
-                  <div className="space-y-3 rounded-xl border border-rule bg-surface p-4">
-                    <div className="relative">
-                      <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-4" />
-                      <Input
-                        value={stateSearch}
-                        onChange={(e) => setStateSearch(e.target.value)}
-                        placeholder={t('onboarding.stateSearchPlaceholder')}
-                        className="pl-9 text-[0.9375rem]"
-                      />
+                {/* A single answer surface. The state field also filters its choices. */}
+                <form onSubmit={handleTextSubmit} className="space-y-3">
+                  {(step.kind === 'text' || step.kind === 'number' || step.kind === 'searchChoice') && (
+                    <div className="flex items-center gap-2">
+                      <div className="min-w-0 flex-1">
+                        <Input
+                          key={step.id}
+                          type={step.kind === 'number' ? 'number' : 'text'}
+                          inputMode={step.kind === 'number' ? 'numeric' : undefined}
+                          aria-label={questionText}
+                          value={textInput}
+                          onChange={(event) => {
+                            setTextInput(event.target.value);
+                            setInputError(false);
+                          }}
+                          placeholder={t(step.placeholderKey ?? 'onboarding.stateSearchPlaceholder')}
+                          className="h-14 text-lg sm:text-lg"
+                        />
+                      </div>
+                      <Button type="submit" disabled={!textInput.trim()} aria-label={t('common.next')}
+                        className="h-14 shrink-0 px-4">
+                        <span className="hidden sm:inline">{t('common.next')}</span>
+                        <ArrowRight className="h-5 w-5 rtl:rotate-180" />
+                      </Button>
                     </div>
-                    <div className="flex flex-wrap gap-2">
+                  )}
+                  {inputError && (
+                    <p role="alert" className="text-sm text-seal">{t('voice.notHeard')}</p>
+                  )}
+                  <MicButton
+                    key={location.key}
+                    size="lg"
+                    forceEnabled
+                    showTranscript
+                    continuousConversation={interactionMode === 'voice'}
+                    autoStart={interactionMode === 'voice' && voiceListeningReady}
+                    idleTimeoutMs={15_000}
+                    recognitionLanguage={step.id === 'language' ? 'auto' : undefined}
+                    onResult={handleVoiceInput}
+                  />
+                  {step.id === 'state' && (
+                    <div className="flex max-h-80 flex-wrap gap-2 overflow-y-auto p-1">
                       {filteredStates.map(({ value, label }) => (
-                        <button
-                          key={value}
-                          type="button"
+                        <button key={value} type="button" aria-pressed={answered === value}
                           onClick={() => promptConfirmation(value)}
-                          className="rounded-lg border border-rule-strong bg-paper px-3 py-2 text-xs font-medium text-ink transition-colors hover:border-sanction hover:bg-sanction-tint hover:text-sanction"
-                        >
+                          className="min-h-11 rounded-xl border border-rule-strong bg-surface px-3 py-2 text-base font-medium text-ink hover:border-sanction aria-pressed:border-sanction aria-pressed:bg-sanction-tint">
                           {label}
                         </button>
                       ))}
                     </div>
-                  </div>
-                )}
-
-                {/* 4. Adaptive Input Bar (Voice + Typing Fallback) */}
-                <form
-                  onSubmit={handleTextSubmit}
-                  className="rounded-xl border border-rule-strong bg-surface p-2 shadow-card transition-all focus-within:border-sanction focus-within:ring-2 focus-within:ring-sanction/10"
-                >
-                  <div className="flex items-center gap-2">
-                    <Input
-                      ref={inputRef}
-                      type={step.kind === 'number' ? 'number' : 'text'}
-                      value={textInput}
-                      onChange={(e) => setTextInput(e.target.value)}
-                      placeholder={
-                        step.placeholderKey
-                          ? t(step.placeholderKey)
-                          : t('onboarding.inputPlaceholder')
-                      }
-                      className="border-none bg-transparent shadow-none focus-visible:ring-0 text-[0.9375rem]"
-                    />
-
-                    {/* Speech input with visual cue */}
-                    <div className="flex items-center gap-1.5 shrink-0">
-                      {interactionMode !== 'typing' && (
-                        <MicButton
-                          showTranscript
-                          continuousConversation={interactionMode === 'voice'}
-                          autoStart={interactionMode === 'voice' && voiceListeningReady}
-                          idleTimeoutMs={15_000}
-                          recognitionLanguage={step.id === 'language' ? 'auto' : undefined}
-                          onResult={handleVoiceInput}
-                        />
-                      )}
-                      {textInput.trim() && (
-                        <Button type="submit" size="sm" className="h-9 px-3">
-                          <ArrowRight className="h-4 w-4" />
-                        </Button>
-                      )}
-                    </div>
-                  </div>
+                  )}
                 </form>
-
               </div>
             )}
 
-            <div ref={chatEndRef} />
           </div>
         ) : (
           /* -------------------- Profile Summary Screen -------------------- */
@@ -904,14 +751,14 @@ export const AiOnboardingPage: React.FC = () => {
               {/* Attributes Sheet */}
               <div className="mt-6 divide-y divide-rule border-y border-rule">
                 {steps
-                  .filter((s) => s.field && profileDraft[s.field])
+                  .filter((s) => s.field && profileDraft[s.field] !== undefined)
                   .map((s) => {
                     const rawVal = profileDraft[s.field!];
-                    const displayVal = formatDisplayValue(s, rawVal as any);
+                    const displayVal = formatDisplayValue(s, rawVal as string | number);
                     return (
                       <div
                         key={s.id}
-                        className="flex items-center justify-between py-3 text-[0.875rem]"
+                        className="flex items-center justify-between gap-2 py-3 text-base [overflow-wrap:anywhere]"
                       >
                         <div>
                           <span className="font-medium text-ink-3 block text-xs">
@@ -925,14 +772,7 @@ export const AiOnboardingPage: React.FC = () => {
                           type="button"
                           variant="ghost"
                           size="sm"
-                          onClick={() => {
-                            setShowSummary(false);
-                            const targetIdx = steps.findIndex((x) => x.id === s.id);
-                            if (targetIdx >= 0) {
-                              setPendingConfirmation(null);
-                              goToStep(targetIdx);
-                            }
-                          }}
+                          onClick={() => goToStep(steps.indexOf(s), 'edit')}
                           className="text-xs text-sanction hover:bg-sanction/10"
                         >
                           <Edit2 className="mr-1 h-3 w-3" />
@@ -960,50 +800,29 @@ export const AiOnboardingPage: React.FC = () => {
                 )}
                 <Button
                   onClick={handleFinalSave}
-                  disabled={save.isPending}
-                  className="w-full h-11 text-[1rem] font-semibold bg-sanction hover:bg-sanction/90 text-white shadow-card"
+                  disabled={save.isPending || extractingStory || !profileDraft.currentState}
+                  className="w-full min-h-11 h-auto whitespace-normal py-3 text-[1rem] font-semibold bg-sanction hover:bg-sanction/90 text-white shadow-card"
                 >
                   <Sparkles className="mr-2 h-4 w-4" />
                   {t('onboarding.saveAndShow')}
                 </Button>
 
-                <Button
-                  variant="outline"
-                  onClick={() => setShowSummary(false)}
-                  className="w-full text-ink-2"
-                >
-                  {t('common.back')}
-                </Button>
+                {(inputError || save.isError) && (
+                  <p role="alert" className="text-seal">{t(save.isError ? 'profile.saveFailed' : 'onboarding.storyError')}</p>
+                )}
               </div>
             </div>
           </div>
         )}
 
-        {/* Bottom Footer Actions */}
-        <div className="mt-8 flex items-center justify-between border-t border-rule pt-4 text-xs text-ink-3">
-          {index > 0 && !showSummary ? (
-            <button
-              type="button"
-              onClick={back}
-              className="inline-flex items-center gap-1 hover:text-ink"
-            >
-              <ArrowLeft className="h-3 w-3" />
-              {t('onboarding.previousQuestion')}
-            </button>
-          ) : (
-            <span />
-          )}
-
-          {step?.id !== 'language' && step?.id !== 'interactionMode' && (
-            <button
-              type="button"
-              onClick={handleSkipAll}
-              className="hover:text-ink underline-offset-4 hover:underline"
-            >
+        {!showSummary && !pendingConfirmation && view === 'question' && step.field && (
+          <div className="mt-6 flex justify-end border-t border-rule pt-3">
+            <button type="button" onClick={handleSkipAll}
+              className="min-h-11 text-sm font-medium text-ink-2 underline-offset-4 hover:underline">
               {t('onboarding.skipAll')}
             </button>
-          )}
-        </div>
+          </div>
+        )}
       </main>
 
       {/* -------------------- Assisted Support Modal ("Need Help?") -------------------- */}

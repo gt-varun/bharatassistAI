@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { stopSpeaking } from './synthesis';
 import {
   detectRecognitionMode,
   listen,
@@ -13,6 +14,7 @@ export type VoiceState = 'idle' | 'listening' | 'processing' | 'error';
 interface UseVoiceInputOptions {
   /** Called with the final transcript. Not called for an empty result. */
   onResult: (text: string) => void | Promise<void>;
+  onPartial?: (text: string) => void;
   /** Keep the same voice conversation active across AI turns. */
   continuousConversation?: boolean;
   /** Start listening automatically after the surface has finished speaking. */
@@ -30,13 +32,16 @@ interface UseVoiceInputOptions {
  * `toggle()`; which of the three recognition layers is doing the work, and
  * whether this device has any of them, is decided here.
  */
-export function useVoiceInput({ onResult, recognitionLanguage, continuousConversation = false, autoStart = false, idleTimeoutMs = 15_000 }: UseVoiceInputOptions) {
+export function useVoiceInput({ onResult, onPartial, recognitionLanguage, continuousConversation = false, autoStart = false, idleTimeoutMs = 15_000 }: UseVoiceInputOptions) {
   const { t, i18n } = useTranslation();
   const [state, setState] = useState<VoiceState>('idle');
   const [partial, setPartial] = useState('');
   const [error, setError] = useState('');
   const [mode, setMode] = useState<RecognitionMode | null>(null);
   const sessionRef = useRef<ListenSession | null>(null);
+  const generation = useRef(0);
+  const inFlight = useRef(false);
+  const [completedTurns, setCompletedTurns] = useState(0);
   const mountedRef = useRef(true);
   const conversationActiveRef = useRef(false);
   const autoStartRef = useRef(autoStart);
@@ -79,6 +84,9 @@ export function useVoiceInput({ onResult, recognitionLanguage, continuousConvers
     });
     return () => {
       mountedRef.current = false;
+      generation.current++;
+      inFlight.current = false;
+      previousAutoStartRef.current = false;
       conversationActiveRef.current = false;
       clearIdleTimer();
       idleDeadlineRef.current = null;
@@ -94,6 +102,10 @@ export function useVoiceInput({ onResult, recognitionLanguage, continuousConvers
   }, [clearIdleTimer]);
 
   const start = useCallback(async () => {
+    if (inFlight.current) return;
+    inFlight.current = true;
+    const turn = ++generation.current;
+    const current = () => mountedRef.current && generation.current === turn;
     setError('');
     setPartial('');
     timedOutForSilenceRef.current = false;
@@ -104,25 +116,36 @@ export function useVoiceInput({ onResult, recognitionLanguage, continuousConvers
       const session = await listen({
         language: recognitionLanguage ?? i18n.language,
         fallbackLanguage: i18n.language,
-        onSpeechActivity: () => armIdleTimer(true),
+        onSpeechActivity: () => current() && armIdleTimer(true),
         onPartial: (text) => {
-          if (!mountedRef.current) return;
+          if (!current()) return;
           setPartial(text);
+          onPartial?.(text);
           if (text.trim() && idleTimeoutMs > 0) {
             armIdleTimer(true);
           }
         },
-        onProcessing: () => mountedRef.current && setState('processing')
+        onProcessing: () => {
+          if (!current()) return;
+          // Recording has ended. Upload time is not user silence.
+          clearIdleTimer();
+          setState('processing');
+        }
       });
+      if (!current()) {
+        session.stop();
+        return;
+      }
       sessionRef.current = session;
       armIdleTimer();
 
       const text = await session.result;
+      if (!current()) return;
       sessionRef.current = null;
-      if (!mountedRef.current) return;
 
       if (timedOutForSilenceRef.current) {
         setPartial('');
+        onPartial?.('');
         setState('idle');
         return;
       }
@@ -133,14 +156,16 @@ export function useVoiceInput({ onResult, recognitionLanguage, continuousConvers
         idleDeadlineRef.current = null;
         setState(continuousConversation ? 'processing' : 'idle');
         await onResult(text);
-        if (mountedRef.current && continuousConversation && conversationActiveRef.current && autoStartRef.current) {
-          void start();
+        if (current() && continuousConversation) {
+          setState('idle');
+          setCompletedTurns(count => count + 1);
         }
       } else {
+        onPartial?.('');
         if (continuousConversation && conversationActiveRef.current && autoStartRef.current) {
           // Empty turns are common in noisy rooms. Keep the conversation
           // open and ready instead of making a non-reader tap again.
-          void start();
+          setCompletedTurns(count => count + 1);
         } else {
           clearIdleTimer();
           idleDeadlineRef.current = null;
@@ -149,6 +174,8 @@ export function useVoiceInput({ onResult, recognitionLanguage, continuousConvers
         }
       }
     } catch (err) {
+      if (!current()) return;
+      onPartial?.('');
       sessionRef.current = null;
       conversationActiveRef.current = false;
       clearIdleTimer();
@@ -156,24 +183,32 @@ export function useVoiceInput({ onResult, recognitionLanguage, continuousConvers
       if (!mountedRef.current) return;
       setState('error');
       setError(err instanceof MicrophoneDeniedError ? t('voice.micDenied') : t('voice.notHeard'));
+    } finally {
+      if (current()) inFlight.current = false;
     }
-  }, [armIdleTimer, clearIdleTimer, continuousConversation, i18n.language, idleTimeoutMs, onResult, recognitionLanguage, t]);
+  }, [armIdleTimer, clearIdleTimer, continuousConversation, i18n.language, idleTimeoutMs, onPartial, onResult, recognitionLanguage, t]);
 
+  // Restart only after React has committed the parent's next prompt. A direct
+  // restart inside onResult can open the old microphone over the new question.
+  const previousTurns = useRef(0);
   useEffect(() => {
     const becameReady = autoStart && !previousAutoStartRef.current;
+    const resume = completedTurns !== previousTurns.current && conversationActiveRef.current && autoStart;
+    previousTurns.current = completedTurns;
     previousAutoStartRef.current = autoStart;
-    if (!becameReady || !continuousConversation || !mountedRef.current || timedOutForSilenceRef.current) return;
+    if ((!becameReady && !resume) || !continuousConversation || !mountedRef.current) return;
     conversationActiveRef.current = true;
     void start();
-  }, [autoStart, continuousConversation, start]);
+  }, [autoStart, continuousConversation, start, completedTurns]);
 
   const toggle = useCallback(() => {
-    if (continuousConversation && conversationActiveRef.current) {
+    if (continuousConversation && conversationActiveRef.current && state !== 'idle') {
       stop();
       setState('idle');
     } else if (state === 'listening') {
       stop();
     } else if (state !== 'processing') {
+      void stopSpeaking();
       conversationActiveRef.current = continuousConversation;
       void start();
     }

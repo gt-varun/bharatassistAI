@@ -9,6 +9,8 @@ import { LanguageSelector } from '../components/ui/LanguageSelector';
 import { cn } from '../lib/utils';
 import { MicButton } from '../voice';
 import { useSpeak } from '../voice';
+import { toAsciiDigits } from '../lib/digits';
+import { spokenPhone } from '../voice/phoneSpeech';
 import { useInteractionMode } from '../access/interactionMode';
 import { BrandMark } from '../components/BrandMark';
 
@@ -29,15 +31,6 @@ function readableError(err: unknown, fallback: string): string {
 
 /** Speech recognition commonly returns a phone/OTP as localized digits or words. */
 function digitsFromSpeech(transcript: string): string {
-  const localizedDigits = '०१२३४५६७८९০১২৩৪৫৬৭৮৯૦૧૨૩૪૫૬૭૮૯૦੧੨੩੪੫੬੭੮੯૦୧୨୩୪୫୬୭୮୯௦௧௨௩௪௫௬௭௮௯౦౧౨౩౪౫౬౭౮౯೦೧೨೩೪೫೬೭೮೯൦൧൨൩൪൫൬൭൮൯٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹';
-  let value = '';
-  for (const char of transcript) {
-    const digit = localizedDigits.indexOf(char);
-    if (digit >= 0) value += String(digit % 10);
-    else if (/\d/.test(char)) value += char;
-  }
-  if (value) return value;
-
   const words: Record<string, string> = {};
   const digitWords = [
     ['zero', 'oh', 'शून्य', 'শূন্য', 'શૂન્ય', 'ਸਿਫ਼ਰ', 'ਸੁੰਨ', 'صفر', 'ಸೊನ್ನೆ', 'பூஜ்ஜியம்', 'సున్నా', 'പൂജ്യം'],
@@ -52,11 +45,13 @@ function digitsFromSpeech(transcript: string): string {
     ['nine', 'नौ', 'नऊ', 'નવ', 'নয়', 'নয়', 'ਨੌਂ', 'نو', 'ಒಂಬತ್ತು', 'ஒன்பது', 'తొమ్మిది', 'ഒമ്പത്']
   ];
   digitWords.forEach((aliases, digit) => aliases.forEach((word) => { words[word] = String(digit); }));
-  return transcript.toLocaleLowerCase().split(/[\s,.-]+/).map((word) => words[word] ?? '').join('');
+  // Recognisers often mix digit words and numeric chunks in the same turn.
+  const tokens = toAsciiDigits(transcript).toLocaleLowerCase().match(/\d+|[\p{L}\p{M}]+/gu) ?? [];
+  return tokens.map(token => /^\d+$/.test(token) ? token : words[token] ?? '').join('');
 }
 
 export const LoginPage: React.FC<{ mode?: 'signin' | 'signup' }> = ({ mode = 'signin' }) => {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const navigate = useNavigate();
   const location = useLocation();
   const {
@@ -85,7 +80,7 @@ export const LoginPage: React.FC<{ mode?: 'signin' | 'signup' }> = ({ mode = 'si
     ...(assistantHandoff ? { state: { assistantHandoff } } : {})
   });
   const interactionMode = useInteractionMode();
-  const { say } = useSpeak();
+  const { say, stop } = useSpeak();
 
   const [method, setMethod] = useState<Method>('otp');
   const [phone, setPhone] = useState('');
@@ -114,14 +109,26 @@ export const LoginPage: React.FC<{ mode?: 'signin' | 'signup' }> = ({ mode = 'si
   const [voicePromptReady, setVoicePromptReady] = useState(false);
   const phoneDigitsRef = useRef('');
   const otpDigitsRef = useRef('');
-  const [phoneCapture, setPhoneCapture] = useState('');
+  const [digitPreview, setDigitPreview] = useState('');
+  const [manualEntry, setManualEntry] = useState(false);
+  const confirmedByVoice = useRef(false);
+  const promptId = useRef(0);
 
   const speakThenListen = (prompt: string) => {
+    const id = ++promptId.current;
     setVoicePromptReady(false);
-    void say(prompt).then(
-      () => setVoicePromptReady(true),
-      () => setVoicePromptReady(true)
-    );
+    const ready = () => { if (id === promptId.current) setVoicePromptReady(true); };
+    void say(prompt).then(ready, ready);
+  };
+
+  const beginTyping = () => {
+    if (!manualEntry) {
+      promptId.current++;
+      setVoicePromptReady(false);
+      setManualEntry(true);
+      stop();
+    }
+    setDigitPreview('');
   };
 
   useEffect(() => {
@@ -157,21 +164,30 @@ export const LoginPage: React.FC<{ mode?: 'signin' | 'signup' }> = ({ mode = 'si
     return () => window.clearTimeout(timer);
   }, [secondsLeft]);
 
+  // The prompt depends on the turn, never on partially entered digits.
+  const phoneForSpeech = voiceStage === 'phone' ? '' : spokenPhone(phone, i18n.language);
   useEffect(() => {
-    if (interactionMode !== 'voice' || method !== 'otp' || resetStage !== 'off') {
+    if (interactionMode !== 'voice' || method !== 'otp' || resetStage !== 'off' || manualEntry) {
+      promptId.current++;
       setVoicePromptReady(false);
       return;
     }
 
     const prompt = otpSent
-      ? `${t('login.otpLabel')}. ${t('login.otpSent', { phone })}`
+      ? confirmedByVoice.current
+        ? t('login.otpLabel')
+        : t('login.otpSent', { phone: phoneForSpeech })
       : voiceStage === 'confirmPhone'
-        ? `${t('login.mobileLabel')}: ${phone.split('').join(' ')}. ${t('onboarding.confirmQuestion')} ${t('onboarding.confirmYes')}, ${t('login.sendCode')}. ${t('onboarding.confirmChange')}.`
-        : `${t('login.mobileLabel')}. ${t('login.errPhone')}`;
-    speakThenListen(prompt);
-  }, [interactionMode, method, otpSent, phone, resetStage, t, voiceStage]);
+        ? `${phoneForSpeech}. ${t('onboarding.confirmQuestion')}`
+        : t('login.errPhone');
+    // Discard a superseded mount before starting device audio.
+    let cancelled = false;
+    queueMicrotask(() => { if (!cancelled) speakThenListen(prompt); });
+    return () => { cancelled = true; promptId.current++; };
+  }, [interactionMode, manualEntry, method, otpSent, phoneForSpeech, resetStage, t, voiceStage]);
 
   const sendOtp = async () => {
+    if (digitPreview) return;
     setError('');
     setVoicePromptReady(false);
     if (phone.replace(/\D/g, '').length < 10) {
@@ -182,6 +198,8 @@ export const LoginPage: React.FC<{ mode?: 'signin' | 'signup' }> = ({ mode = 'si
     setBusy(true);
     try {
       await requestOtp(phone);
+      confirmedByVoice.current = voiceStage === 'confirmPhone';
+      setManualEntry(false);
       setOtpSent(true);
       setVoiceStage('otp');
       setSecondsLeft(30);
@@ -222,25 +240,31 @@ export const LoginPage: React.FC<{ mode?: 'signin' | 'signup' }> = ({ mode = 'si
     }
   };
 
+  // The interim hypothesis replaces the preceding preview. Only a completed
+  // turn contributes to the accumulated digits for the next turn.
+  const captureDigits = (text: string) => {
+    const chunk = digitsFromSpeech(text);
+    if (!chunk) return '';
+    if (voiceStage === 'otp') {
+      return (chunk.length >= 6 ? chunk : otpDigitsRef.current + chunk).slice(0, 6);
+    }
+    return (chunk.length >= 10 ? chunk : phoneDigitsRef.current + chunk).slice(-10);
+  };
+
   const handleLoginVoice = (transcript: string) => {
+    setDigitPreview('');
+    if (busy) return;
     if (voiceStage === 'phone') {
-      const chunk = digitsFromSpeech(transcript);
-      if (!chunk) {
-        setVoicePromptReady(true);
-        return;
-      }
-      const digits = chunk.length >= 10
-        ? chunk.slice(-10)
-        : `${phoneDigitsRef.current}${chunk}`.slice(-10);
-      phoneDigitsRef.current = digits;
-      setPhoneCapture(digits);
-      if (digits.length < 10) {
-        setVoicePromptReady(true);
-        return;
-      }
+      const digits = captureDigits(transcript);
+      if (!digits) return;
       setPhone(digits);
+      if (digits.length < 10) {
+        phoneDigitsRef.current = digits;
+        setVoicePromptReady(true);
+        return;
+      }
       phoneDigitsRef.current = '';
-      setPhoneCapture('');
+      setManualEntry(false);
       setVoicePromptReady(false);
       setVoiceStage('confirmPhone');
       return;
@@ -251,36 +275,27 @@ export const LoginPage: React.FC<{ mode?: 'signin' | 'signup' }> = ({ mode = 'si
       const answer = transcript.toLocaleLowerCase().normalize('NFKC');
       const yes = /\b(?:yes|yeah|correct|confirm|okay|ok|send)\b|हाँ|हां|ठीक|सही|ಹೌದು|ಸರಿ|ஆம்|சரி|అవును|సరే|അതെ|ശരി|होय|बरोबर|હા|હ্যাঁ|ঠিক|ਹਾਂ|ٹھیک|ہاں/iu.test(answer);
       const no = /\b(?:no|change|wrong|not correct)\b|नहीं|गलत|ಇಲ್ಲ|ಬೇಡ|இல்லை|வேண்டாம்|కాదు|വേണ്ട|இല്ല|नाही|ચોક્કસ નહીં|না|ਨਹੀਂ|نہیں/iu.test(answer);
-      if (yes) {
-        void sendOtp();
-      } else if (no) {
+      if (no) {
         setPhone('');
         setError('');
         setVoiceStage('phone');
+      } else if (yes) {
+        void sendOtp();
       } else {
         speakThenListen(`${t('onboarding.confirmQuestion')} ${t('onboarding.confirmYes')} ${t('login.sendCode')}. ${t('onboarding.confirmChange')}.`);
       }
       return;
     }
 
-    const chunk = digitsFromSpeech(transcript);
-    if (interactionMode === 'voice') {
-      if (!chunk) {
-        speakThenListen(t('login.errOtp'));
-        return;
-      }
-      const code = chunk.length >= 6 ? chunk.slice(0, 6) : `${otpDigitsRef.current}${chunk}`.slice(0, 6);
-      otpDigitsRef.current = code;
-      setOtp(code);
-      if (code.length < 6) {
-        setVoicePromptReady(true);
-        return;
-      }
-      otpDigitsRef.current = '';
+    const code = captureDigits(transcript);
+    if (!code) return;
+    setOtp(code);
+    otpDigitsRef.current = code.length < 6 ? code : '';
+    if (code.length === 6 && interactionMode === 'voice') {
       setVoicePromptReady(false);
       void verifySpokenOtp(code);
-    } else if (chunk) {
-      setOtp(chunk.slice(0, 6));
+    } else {
+      setVoicePromptReady(true);
     }
   };
 
@@ -304,6 +319,7 @@ export const LoginPage: React.FC<{ mode?: 'signin' | 'signup' }> = ({ mode = 'si
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (busy || digitPreview) return;
     setError('');
     setBusy(true);
     try {
@@ -402,6 +418,7 @@ export const LoginPage: React.FC<{ mode?: 'signin' | 'signup' }> = ({ mode = 'si
                   key={tab.id}
                   type="button"
                   onClick={() => {
+                    setDigitPreview('');
                     setMethod(tab.id);
                     setError('');
                     setNotice('');
@@ -508,11 +525,13 @@ export const LoginPage: React.FC<{ mode?: 'signin' | 'signup' }> = ({ mode = 'si
                       type="tel"
                       inputMode="numeric"
                       autoComplete="tel"
-                      value={phone}
+                      value={otpSent ? phone : digitPreview || phone}
                       onChange={(e) => {
-                        phoneDigitsRef.current = '';
-                        setPhoneCapture('');
-                        setPhone(e.target.value);
+                        beginTyping();
+                        const value = toAsciiDigits(e.target.value);
+                        phoneDigitsRef.current = value.replace(/\D/g, '');
+                        setVoiceStage('phone');
+                        setPhone(value);
                       }}
                       placeholder="98450 00000"
                       disabled={otpSent}
@@ -520,21 +539,22 @@ export const LoginPage: React.FC<{ mode?: 'signin' | 'signup' }> = ({ mode = 'si
                     />
                     {!otpSent && (
                       <MicButton
-                        key={`login-voice-${voiceStage}`}
+                        key={`login-voice-${voiceStage}-${manualEntry}`}
                         size="lg"
                         className="w-full"
                         showTranscript
                         showPrivacyNotice
                         forceEnabled
-                        continuousConversation={interactionMode === 'voice' && voiceStage === 'phone'}
+                        continuousConversation={interactionMode === 'voice'}
                         autoStart={interactionMode === 'voice' && voicePromptReady}
                         idleTimeoutMs={15_000}
+                        onPartial={voiceStage === 'phone' ? text => setDigitPreview(captureDigits(text)) : undefined}
                         onResult={handleLoginVoice}
                       />
                     )}
-                    {!otpSent && voiceStage === 'phone' && phoneCapture.length > 0 && (
+                    {!otpSent && voiceStage === 'phone' && !manualEntry && (digitPreview || phone).length > 0 && (
                       <p role="status" aria-live="polite" className="text-center text-sm text-ink-2">
-                        {phoneCapture.length}/10
+                        {(digitPreview || phone).length}/10
                       </p>
                     )}
                   </div>
@@ -559,15 +579,17 @@ export const LoginPage: React.FC<{ mode?: 'signin' | 'signup' }> = ({ mode = 'si
                           inputMode="numeric"
                           autoComplete="one-time-code"
                           maxLength={6}
-                          value={otp}
+                          value={digitPreview || otp}
                           onChange={(e) => {
-                            otpDigitsRef.current = '';
-                            setOtp(e.target.value.replace(/\D/g, '').slice(0, 6));
+                            beginTyping();
+                            const value = toAsciiDigits(e.target.value).replace(/\D/g, '').slice(0, 6);
+                            otpDigitsRef.current = value;
+                            setOtp(value);
                           }}
                           placeholder="······"
                         />
                         <MicButton
-                          key={`login-voice-${voiceStage}`}
+                          key={`login-voice-${voiceStage}-${manualEntry}`}
                           size="lg"
                           className="w-full"
                           showTranscript
@@ -576,6 +598,7 @@ export const LoginPage: React.FC<{ mode?: 'signin' | 'signup' }> = ({ mode = 'si
                           continuousConversation={interactionMode === 'voice' && voiceStage === 'otp'}
                           autoStart={interactionMode === 'voice' && voicePromptReady}
                           idleTimeoutMs={15_000}
+                          onPartial={text => setDigitPreview(captureDigits(text))}
                           onResult={handleLoginVoice}
                         />
                       </div>
@@ -583,7 +606,14 @@ export const LoginPage: React.FC<{ mode?: 'signin' | 'signup' }> = ({ mode = 'si
                         <button
                           type="button"
                           onClick={() => {
+                            setManualEntry(false);
+                            setDigitPreview('');
+                            setPhone('');
+                            phoneDigitsRef.current = '';
                             setOtpSent(false);
+                            setVoiceStage('phone');
+                            setVoicePromptReady(false);
+                            otpDigitsRef.current = '';
                             setOtp('');
                             setNotice('');
                           }}
@@ -666,7 +696,7 @@ export const LoginPage: React.FC<{ mode?: 'signin' | 'signup' }> = ({ mode = 'si
                 </p>
               )}
 
-              <Button type="submit" size="lg" className="w-full" disabled={busy}>
+              <Button type="submit" size="lg" className="w-full" disabled={busy || !!digitPreview}>
                 {busy
                   ? t('common.working')
                   : resetStage === 'request'
