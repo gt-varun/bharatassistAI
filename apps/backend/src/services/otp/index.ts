@@ -24,9 +24,14 @@ export function normalizePhone(phone: string): string | null {
 
 // Memory store for OTPs in dev/mock environment
 const otpStore = new Map<string, { otp: string; expiresAt: number }>();
+const LOCAL_DEVELOPMENT_OTP = '123456';
 
 export class MockOtpProvider implements OtpProvider {
-  async sendOtp(phone: string, otp: string): Promise<boolean> {
+  async sendOtp(phone: string, _generatedOtp: string): Promise<boolean> {
+    // The mock provider is selected only when real Twilio Verify is not
+    // configured and the server is outside production. Keep local sign-in
+    // easy by using one documented OTP for every requested phone number.
+    const otp = LOCAL_DEVELOPMENT_OTP;
     logger.info({ phone: '[REDACTED_PII]' }, `[MockOtpProvider] OTP sent: ${otp}`);
     otpStore.set(phone, {
       otp,
