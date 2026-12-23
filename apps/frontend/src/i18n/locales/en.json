@@ -767,8 +767,8 @@
                        "birthYearHint": "You can say your age (e.g. 35) or birth year (e.g. 1989)",
                        "autoSpeak": "Read aloud automatically",
                        "stateSearchPlaceholder": "Search your state...",
-                       "storyPlaceholder": "For example: I am a student from Bhopal. I am 20 years old and my family earns about ₹2 lakh a year.",
-                       "storyPrivacy": "Your story is sent to BharatAssist AI to suggest profile details and is not saved as a chat. Review everything before saving. Never share passwords, one-time codes, Aadhaar numbers, or bank details.",
+                       "storyPlaceholder": "Tell us your age, state, work and family income.",
+                       "storyPrivacy": "We use this to suggest profile details. Review them before saving. Do not include passwords, OTPs, Aadhaar or bank details.",
                        "storyExtract": "Use these details",
                        "storyError": "We could not safely understand that. Try again or answer one question at a time.",
                        "simpleExplanation": "Simple explanation"

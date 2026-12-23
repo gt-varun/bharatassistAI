@@ -506,7 +506,7 @@ export const AiOnboardingPage: React.FC = () => {
     <div className="flex min-h-screen min-h-dvh flex-col bg-paper">
       {/* Header Bar */}
       <header className="sticky top-0 z-20 border-b border-rule bg-paper/90 px-4 py-3 backdrop-blur-md">
-        <div className="mx-auto flex max-w-2xl items-center justify-between">
+        <div className="mx-auto flex max-w-3xl items-center justify-between">
           <Button
             variant="ghost"
             size="sm"
@@ -550,7 +550,7 @@ export const AiOnboardingPage: React.FC = () => {
               variant="outline"
               size="sm"
               onClick={() => setShowHelpModal(true)}
-              className="gap-1.5 text-xs text-ink-2 hover:text-sanction"
+              className="gap-1.5 text-sm text-ink-2 hover:text-sanction"
             >
               <HelpCircle className="h-3.5 w-3.5" />
               <span className="hidden xs:inline">{t('onboarding.needHelp')}</span>
@@ -560,11 +560,11 @@ export const AiOnboardingPage: React.FC = () => {
       </header>
 
       {/* Main Conversation Container */}
-      <main className="mx-auto flex w-full max-w-2xl flex-1 flex-col p-4 sm:p-6">
+      <main className="mx-auto flex w-full max-w-3xl flex-1 flex-col p-4 sm:p-7 lg:p-8">
         {/* Progress indicator */}
         {!showSummary && (
           <div className="mb-6">
-            <div className="flex items-center justify-between text-xs text-ink-3">
+            <div className="flex items-center justify-between text-sm text-ink-3">
               <span>
                 {t('onboarding.stepOf', { current: index + 1, total })}
               </span>
@@ -587,16 +587,16 @@ export const AiOnboardingPage: React.FC = () => {
               <div className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-sanction text-white shadow-card">
                 <Bot className="h-4 w-4" />
               </div>
-              <div className="max-w-[90%] rounded-2xl rounded-tl-none border border-rule bg-surface p-4 shadow-card">
+              <div className="max-w-[92%] rounded-2xl rounded-tl-none border border-rule bg-surface p-5 shadow-card sm:p-6">
                 <div className="flex items-start justify-between gap-2">
-                  <h2 className="font-display text-[1.125rem] font-semibold leading-snug text-ink sm:text-[1.25rem]">
+                  <h2 className="font-display text-[1.25rem] font-semibold leading-snug text-ink sm:text-[1.375rem]">
                     {questionText}
                   </h2>
                   <SpeakButton text={questionText} />
                 </div>
 
                 {noteText && (
-                  <p className="mt-1.5 text-[0.875rem] text-ink-2">
+                  <p className="mt-2 text-base leading-relaxed text-ink-2">
                     {noteText}
                   </p>
                 )}
@@ -620,7 +620,7 @@ export const AiOnboardingPage: React.FC = () => {
                   <button
                     type="button"
                     onClick={handleExplainSimpler}
-                    className="inline-flex items-center gap-1 text-micro font-medium text-sanction underline-offset-4 hover:underline"
+                    className="inline-flex min-h-9 items-center gap-1.5 text-sm font-medium text-sanction underline-offset-4 hover:underline"
                   >
                     <Sparkles className="h-3 w-3" />
                     {t('onboarding.rephraseSimpler')}
@@ -628,7 +628,7 @@ export const AiOnboardingPage: React.FC = () => {
                   <button
                     type="button"
                     onClick={() => setShowHelpModal(true)}
-                    className="inline-flex items-center gap-1 text-micro font-medium text-ink-3 hover:text-ink"
+                    className="inline-flex min-h-9 items-center gap-1.5 text-sm font-medium text-ink-3 hover:text-ink"
                   >
                     <HelpCircle className="h-3 w-3" />
                     {t('onboarding.needHelp')}
@@ -660,7 +660,6 @@ export const AiOnboardingPage: React.FC = () => {
                         <MicButton
                           size="lg"
                           showTranscript
-                          showPrivacyNotice
                           continuousConversation={interactionMode === 'voice'}
                           autoStart={interactionMode === 'voice' && voiceListeningReady}
                           idleTimeoutMs={15_000}
@@ -697,21 +696,21 @@ export const AiOnboardingPage: React.FC = () => {
             {!pendingConfirmation && step && (
               <div className="space-y-4 pt-2">
                 {step.id === 'name' && (
-                  <section className="rounded-2xl border border-sanction-edge bg-sanction-tint/40 p-4 sm:p-5">
+                <section className="rounded-2xl border border-sanction-edge bg-sanction-tint/40 p-5 sm:p-6">
                     <div className="flex items-start gap-3">
                       <div className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-sanction text-white">
                         <Mic className="h-5 w-5" aria-hidden="true" />
                       </div>
                       <div className="min-w-0 flex-1">
-                        <h3 className="font-display text-[1rem] font-semibold text-ink">
+                        <h3 className="font-display text-[1.125rem] font-semibold text-ink">
                           {t('onboarding.aiTitle')}
                         </h3>
-                        <p className="mt-1 text-[0.875rem] leading-relaxed text-ink-2">
+                        <p className="mt-1.5 text-base leading-relaxed text-ink-2">
                           {t('onboarding.aiDesc')}
                         </p>
                       </div>
                     </div>
-                    <div className="mt-4 flex items-end gap-2">
+                    <div className="mt-5 space-y-3">
                       <textarea
                         value={storyInput}
                         onChange={(event) => {
@@ -719,15 +718,16 @@ export const AiOnboardingPage: React.FC = () => {
                           setStoryError(false);
                         }}
                         rows={3}
+                        aria-label={t('onboarding.storyPlaceholder')}
                         maxLength={3000}
                         placeholder={t('onboarding.storyPlaceholder')}
-                        className="min-w-0 flex-1 resize-y rounded-xl border border-rule-strong bg-surface px-3 py-3 text-[1rem] leading-relaxed text-ink outline-none placeholder:text-ink-4 focus:border-sanction focus:ring-4 focus:ring-sanction/12"
+                        className="min-h-32 w-full resize-y rounded-xl border border-rule-strong bg-surface px-4 py-4 text-[1.0625rem] leading-relaxed text-ink outline-none placeholder:text-ink-4 focus:border-sanction focus:ring-4 focus:ring-sanction/12"
                       />
                       {interactionMode !== 'typing' && (
                         <MicButton
                           size="lg"
                           showTranscript
-                          showPrivacyNotice
+                          className="w-full"
                           onResult={(spoken) => {
                             const completeStory = `${storyInput}${storyInput ? ' ' : ''}${spoken}`.trim();
                             setStoryInput(completeStory);
@@ -737,7 +737,7 @@ export const AiOnboardingPage: React.FC = () => {
                         />
                       )}
                     </div>
-                    <p className="mt-2 text-[0.75rem] leading-relaxed text-ink-3">
+                    <p className="mt-3 max-w-3xl text-sm leading-relaxed text-ink-3">
                       {t('onboarding.storyPrivacy')}
                     </p>
                     {storyError && (
@@ -747,7 +747,7 @@ export const AiOnboardingPage: React.FC = () => {
                     )}
                     <Button
                       type="button"
-                      className="mt-3 min-h-11 w-full sm:w-auto"
+                      className="mt-4 min-h-12 w-full px-5 text-base sm:w-auto"
                       disabled={storyInput.trim().length < 8 || extractingStory}
                       onClick={() => void extractStory()}
                     >
@@ -779,7 +779,7 @@ export const AiOnboardingPage: React.FC = () => {
                             ) : (
                               <span className="grid h-6 w-6 shrink-0 place-items-center rounded-full border border-rule-strong text-xs font-bold text-ink-3">•</span>
                             )}
-                            <span className="font-display text-[0.9375rem] font-semibold text-ink">{label}</span>
+                          <span className="font-display text-base font-semibold text-ink">{label}</span>
                           </button>
                           {step.id === 'interactionMode' && <SpeakButton text={label} />}
                         </div>
@@ -862,7 +862,6 @@ export const AiOnboardingPage: React.FC = () => {
                       {interactionMode !== 'typing' && (
                         <MicButton
                           showTranscript
-                          showPrivacyNotice
                           continuousConversation={interactionMode === 'voice'}
                           autoStart={interactionMode === 'voice' && voiceListeningReady}
                           idleTimeoutMs={15_000}
@@ -879,10 +878,6 @@ export const AiOnboardingPage: React.FC = () => {
                   </div>
                 </form>
 
-                {/* Micro hint */}
-                <p className="text-center text-micro text-ink-3">
-                  {t('onboarding.aiSubtitle')}
-                </p>
               </div>
             )}
 
@@ -956,7 +951,6 @@ export const AiOnboardingPage: React.FC = () => {
                     <MicButton
                       size="lg"
                       showTranscript
-                      showPrivacyNotice
                       continuousConversation={interactionMode === 'voice'}
                       autoStart={interactionMode === 'voice' && voiceListeningReady}
                       idleTimeoutMs={15_000}
