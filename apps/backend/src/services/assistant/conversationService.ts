@@ -303,6 +303,10 @@ export async function handleAssistantMessage(
     // there is no way for this turn to end in an invented answer.
     noMatch = true;
     content = NO_MATCH_TEXT;
+  } else if (intent === 'recommend') {
+    // Retrieval is the source of truth for discovery. Avoid an LLM-generated
+    // "no schemes found" sentence contradicting the very records we fetched.
+    content = `I found ${contextSchemes.length} scheme records matching your request. Open a numbered result below to see its details.`;
   } else {
     const schemeContext = contextSchemes.map(formatSchemeForContext).join('\n\n---\n\n');
     const context = profileContext ? `${profileContext}\n\n${schemeContext}` : schemeContext;

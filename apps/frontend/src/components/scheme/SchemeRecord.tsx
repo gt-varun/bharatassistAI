@@ -16,6 +16,8 @@ interface SchemeRecordProps {
   /** Relative ranking score, not a probability of eligibility. */
   matchPercent?: number;
   missingCriteria?: string[];
+  /** All free-form card text has already been translated for the active language. */
+  prelocalized?: boolean;
   saved?: boolean;
   onToggleSave?: (scheme: Scheme) => void;
   className?: string;
@@ -32,6 +34,7 @@ export const SchemeRecord: React.FC<SchemeRecordProps> = ({
   matchReason,
   matchPercent,
   missingCriteria = [],
+  prelocalized = false,
   saved,
   onToggleSave,
   className
@@ -52,16 +55,16 @@ export const SchemeRecord: React.FC<SchemeRecordProps> = ({
       missingCriteria.length ? t('record.eligibilityQuestions') : '',
       ...missingCriteria
     ],
-    { context: 'A government scheme card and its explanation of why it matches a citizen' }
+    { context: 'A government scheme card and its explanation of why it matches a citizen', enabled: !prelocalized }
   );
   const [localizedName, localizedDescription, localizedBenefit, localizedMatchReason, localizedEligibilityQuestions, ...localizedMissingCriteria] = localized;
   const spokenSummary = [
-    localizedName || scheme.name,
+    (prelocalized ? scheme.name : storedTranslation?.name) || localizedName || scheme.name,
     typeof matchPercent === 'number' ? t('record.matchPercent', { score: matchPercent }) : '',
-    localizedDescription || descriptionSource,
+    (prelocalized ? scheme.shortDescription : storedTranslation?.shortDescription) || localizedDescription || descriptionSource,
     localizedMatchReason,
-    localizedBenefit || scheme.benefitSummary,
-    ...localizedMissingCriteria.slice(0, 2)
+    (prelocalized ? scheme.benefitSummary : localizedBenefit) || scheme.benefitSummary,
+    ...(prelocalized ? missingCriteria : localizedMissingCriteria).slice(0, 2)
   ].filter(Boolean).join('. ');
 
   return (
@@ -111,29 +114,29 @@ export const SchemeRecord: React.FC<SchemeRecordProps> = ({
             to={href}
             className="text-ink decoration-sanction/40 underline-offset-4 outline-none transition-colors hover:text-sanction hover:underline focus-visible:text-sanction focus-visible:underline"
           >
-            {localizedName || scheme.name}
+            {(prelocalized ? scheme.name : storedTranslation?.name) || localizedName || scheme.name}
           </Link>
         </h3>
 
         <p className="mt-1.5 line-clamp-2 text-[0.9375rem] leading-6 text-ink-2 text-pretty">
-          {localizedDescription || scheme.shortDescription || scheme.fullDescription}
+          {(prelocalized ? scheme.shortDescription : storedTranslation?.shortDescription) || localizedDescription || scheme.shortDescription || scheme.fullDescription}
         </p>
 
         {isMachineTranslated && (
           <p className="mt-2 text-[0.75rem] text-ink-3">{t('record.machineTranslationNote')}</p>
         )}
 
-        {localizedMatchReason && (
+        {(prelocalized ? matchReason : localizedMatchReason) && (
           <p className="mt-3 rounded border-l-2 border-sanction-edge bg-sanction-tint/60 py-1.5 pl-2.5 pr-3 text-[0.8125rem] text-sanction">
-            {localizedMatchReason}
+            {prelocalized ? matchReason : localizedMatchReason}
           </p>
         )}
 
-        {localizedMissingCriteria.length > 0 && (
+        {(prelocalized ? missingCriteria : localizedMissingCriteria).length > 0 && (
           <div className="mt-3 rounded-lg border border-rule bg-canvas-soft px-3 py-2.5 text-[0.8125rem] text-ink-2">
-            <p className="font-semibold">{localizedEligibilityQuestions || t('record.eligibilityQuestions')}</p>
+            <p className="font-semibold">{prelocalized ? t('record.eligibilityQuestions') : localizedEligibilityQuestions || t('record.eligibilityQuestions')}</p>
             <ul className="mt-1 list-inside list-disc space-y-0.5">
-              {localizedMissingCriteria.slice(0, 3).map((question, index) => <li key={`${index}-${question}`}>{question}</li>)}
+              {(prelocalized ? missingCriteria : localizedMissingCriteria).slice(0, 3).map((question, index) => <li key={`${index}-${question}`}>{question}</li>)}
             </ul>
             <Link
               to={`/eligibility?scheme=${encodeURIComponent(scheme.slug || scheme._id || '')}`}
@@ -149,7 +152,7 @@ export const SchemeRecord: React.FC<SchemeRecordProps> = ({
           <div className="min-w-0">
             <dt className="register">{t('record.youReceive')}</dt>
             <dd className="mt-0.5 text-[0.9375rem] font-medium leading-6 text-ink">
-              {localizedBenefit || scheme.benefitSummary || t(benefitLabelKey(scheme.benefitType))}
+            {(prelocalized ? scheme.benefitSummary : localizedBenefit) || scheme.benefitSummary || t(benefitLabelKey(scheme.benefitType))}
             </dd>
           </div>
           {scheme.targetSegments?.length > 0 && (

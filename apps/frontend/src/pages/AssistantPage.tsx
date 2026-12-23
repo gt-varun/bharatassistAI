@@ -32,7 +32,7 @@ interface Message {
   failed?: boolean;
   signInRequired?: boolean;
   accountRoute?: '/login' | '/signup';
-  recommendations?: Array<{ scheme: Scheme; status?: 'eligible' | 'partially_eligible' | 'not_eligible'; matchPercent?: number; matchedCriteria?: string[]; missingCriteria?: string[] }>;
+  recommendations?: Array<{ scheme: Scheme; status?: 'eligible' | 'partially_eligible' | 'not_eligible'; matchPercent?: number; matchedCriteria?: string[]; missingCriteria?: string[]; prelocalized?: boolean }>;
 }
 
 interface AssistantMessageResponse {
@@ -41,6 +41,22 @@ interface AssistantMessageResponse {
   sources: MessageSource[];
   noMatch: boolean;
   intent: string;
+}
+
+async function translateDynamicTexts(texts: string[], language: string, context: string): Promise<string[]> {
+  if (language.split('-')[0] === 'en' || !texts.length) return texts;
+  const translated: string[] = [];
+  for (let offset = 0; offset < texts.length; offset += 50) {
+    const chunk = texts.slice(offset, offset + 50);
+    try {
+      const response = await apiClient.post('/translate', { texts: chunk, targetLang: language, context });
+      const values: string[] = response.data?.data?.translations ?? [];
+      translated.push(...chunk.map((text, index) => values[index] || text));
+    } catch {
+      translated.push(...chunk);
+    }
+  }
+  return translated;
 }
 
 function requestedSchemeIndex(text: string): number | null {
@@ -288,31 +304,62 @@ export const AssistantPage: React.FC = () => {
 
       const payload = res.data?.data;
       if (payload?.conversationId) setConversationId(payload.conversationId);
+      const rawReply = payload?.message?.content || t('assistant.noAnswer');
+      const rawSources = payload?.sources ?? [];
+      const [reply, ...translatedSourceNames] = await translateDynamicTexts(
+        [rawReply, ...rawSources.map((source) => source.name)],
+        i18n.language,
+        'A short government scheme assistant answer and scheme names'
+      );
+      const localizedSources = rawSources.map((source, index) => ({ ...source, name: translatedSourceNames[index] || source.name }));
       let recommendations: Message['recommendations'];
-      if (payload?.intent === 'recommend') {
+      if (payload?.intent === 'recommend' && !payload?.noMatch && localizedSources.length) {
         try {
           const matches = await apiClient.get('/eligibility/matches', {
             params: { q: trimmed, lang: i18n.language, limit: 30 }
           });
-          recommendations = (matches.data?.data?.matches ?? []).map((item: any) => ({
-            ...item,
-            matchedCriteria: item.reasons,
-            missingCriteria: item.missingRequirements
-          }));
+          const found = matches.data?.data?.matches ?? [];
+          const bySlug = new Map(found.map((item: any) => [item.scheme.slug, item]));
+          const aligned = localizedSources.flatMap((source) => {
+            const item: any = bySlug.get(source.slug);
+            return item ? [{ ...item, matchedCriteria: item.reasons, missingCriteria: item.missingRequirements }] : [];
+          });
+          const itemTexts = aligned.flatMap((item: any) => [
+            item.scheme.name,
+            item.scheme.shortDescription || '',
+            item.scheme.benefitSummary || '',
+            item.matchedCriteria?.join(' ') || '',
+            ...(item.missingCriteria || [])
+          ]);
+          const localizedText = await translateDynamicTexts(itemTexts, i18n.language, 'A government scheme card and eligibility details');
+          let cursor = 0;
+          recommendations = aligned.map((item: any) => {
+            const name = localizedText[cursor++] || item.scheme.name;
+            const description = localizedText[cursor++] || item.scheme.shortDescription;
+            const benefit = localizedText[cursor++] || item.scheme.benefitSummary;
+            const reasonsText = localizedText[cursor++] || '';
+            const missingCriteria = (item.missingCriteria || []).map(() => localizedText[cursor++] || '');
+            return {
+              ...item,
+              scheme: { ...item.scheme, name, shortDescription: description, benefitSummary: benefit },
+              matchedCriteria: reasonsText ? [reasonsText] : [],
+              missingCriteria,
+              prelocalized: true
+            };
+          });
         } catch {
           // Keep the grounded assistant answer visible if the catalogue lookup
           // is temporarily unavailable. A failed card fetch must not erase it.
           recommendations = [];
         }
       }
-      const reply = payload?.message?.content || t('assistant.noAnswer');
       setMessages((prev) => [
         ...prev,
         {
           id: crypto.randomUUID(),
           role: 'assistant',
           text: reply,
-          sources: payload?.sources,
+          sources: localizedSources,
           noMatch: payload?.noMatch,
           recommendations
         }
@@ -478,7 +525,7 @@ export const AssistantPage: React.FC = () => {
                           {t(item.status === 'eligible' ? 'eligibility.ui.resultEligible' : item.status === 'not_eligible' ? 'eligibility.ui.resultNotEligible' : 'eligibility.ui.resultPartial')}
                         </p>
                       )}
-                      <SchemeRecord scheme={item.scheme}
+        <SchemeRecord scheme={item.scheme} prelocalized={item.prelocalized}
                         matchPercent={item.matchPercent} matchReason={item.matchedCriteria?.join(', ')}
                         missingCriteria={item.missingCriteria} />
                     </div>

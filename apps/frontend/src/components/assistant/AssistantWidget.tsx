@@ -36,6 +36,21 @@ interface WidgetMessage {
   accountRoute?: '/login' | '/signup';
 }
 
+async function translateWidgetTexts(texts: string[], language: string): Promise<string[]> {
+  if (language.split('-')[0] === 'en' || !texts.length) return texts;
+  try {
+    const response = await apiClient.post('/translate', {
+      texts,
+      targetLang: language,
+      context: 'A short government scheme assistant answer and scheme names'
+    });
+    const values: string[] = response.data?.data?.translations ?? [];
+    return texts.map((text, index) => values[index] || text);
+  } catch {
+    return texts;
+  }
+}
+
 function requestedSchemeIndex(text: string): number | null {
   const match = text.toLocaleLowerCase().match(/(?:open|show|select|choose|view|go to|click)(?:\s+me)?\s+(?:the\s+)?(\d+|first|second|third|fourth|fifth|1st|2nd|3rd|4th|5th)\s+(?:scheme|one|result|option)/i)
     ?? text.toLocaleLowerCase().match(/\b(\d+|first|second|third|fourth|fifth|1st|2nd|3rd|4th|5th)\s+(?:scheme|one|result|option)\b/i);
@@ -158,19 +173,23 @@ export const AssistantWidget: React.FC = () => {
 
       const payload = res.data?.data;
       if (payload?.conversationId) setConversationId(payload.conversationId);
+      const rawReply = payload?.message?.content || t('assistant.noAnswer');
+      const rawSources = payload?.sources ?? [];
+      const [reply, ...translatedNames] = await translateWidgetTexts(
+        [rawReply, ...rawSources.map((source: MessageSource) => source.name)], i18n.language
+      );
 
       setMessages((prev) => [
         ...prev,
         {
           id: crypto.randomUUID(),
           role: 'assistant',
-          text: payload?.message?.content || t('assistant.noAnswer'),
-          sources: payload?.sources,
+          text: reply,
+          sources: rawSources.map((source: MessageSource, index: number) => ({ ...source, name: translatedNames[index] || source.name })),
           noMatch: payload?.noMatch
         }
       ]);
       if (interactionMode === 'voice') {
-        const reply = payload?.message?.content || t('assistant.noAnswer');
         await say(reply);
         setVoiceReady(true);
       }

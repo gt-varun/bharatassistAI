@@ -224,7 +224,7 @@ describe('AssistantPage Component Tests', () => {
 
     renderComponent(['/assistant']);
 
-    const textarea = screen.getByPlaceholderText(/Ask a question about any government scheme/i);
+    const textarea = screen.getByRole('textbox');
     fireEvent.change(textarea, { target: { value: 'Is there a scheme for buying spaceships?' } });
     fireEvent.submit(textarea.closest('form')!);
 
@@ -270,7 +270,7 @@ describe('AssistantPage Component Tests', () => {
     } as any);
 
     renderComponent(['/assistant']);
-    const textarea = screen.getByPlaceholderText(/Ask a question about any government scheme/i);
+    const textarea = screen.getByRole('textbox');
     fireEvent.change(textarea, { target: { value: 'What schemes are suitable for girls?' } });
     fireEvent.submit(textarea.closest('form')!);
 
@@ -290,6 +290,49 @@ describe('AssistantPage Component Tests', () => {
     fireEvent.change(textarea, { target: { value: 'Show education schemes' } });
     fireEvent.submit(textarea.closest('form')!);
     expect(await screen.findByText('I found education schemes.')).toBeDefined();
+  });
+
+  it('does not show eligibility cards when the grounded assistant search returned no schemes', async () => {
+    const post = vi.spyOn(apiClient, 'post').mockResolvedValueOnce({
+      data: { success: true, data: { conversationId: null, message: { content: 'No matching scheme was found.', sourceSchemeIds: [] }, sources: [], noMatch: true, intent: 'recommend' } }
+    } as any);
+    const get = vi.spyOn(apiClient, 'get');
+    renderComponent(['/assistant']);
+    const textarea = screen.getByRole('textbox');
+    fireEvent.change(textarea, { target: { value: 'Show schemes for Tamil Nadu' } });
+    fireEvent.submit(textarea.closest('form')!);
+
+    await waitFor(() => expect(post).toHaveBeenCalledOnce());
+    expect(get).not.toHaveBeenCalled();
+  });
+
+  it('translates the assistant answer and scheme names to the selected language', async () => {
+    await i18n.changeLanguage('kn');
+    const post = vi.spyOn(apiClient, 'post').mockImplementation(async (url: string, body: any) => {
+      if (url === '/assistant/message') {
+        return { data: { success: true, data: {
+          conversationId: null,
+          message: { content: 'I found matching schemes.', sourceSchemeIds: ['scheme-kn'] },
+          sources: [{ id: 'scheme-kn', slug: 'scheme-kn', name: 'Example Scheme' }],
+          noMatch: false,
+          intent: 'recommend'
+        } } } as any;
+      }
+      if (url === '/translate') {
+        return { data: { success: true, data: { translations: (body.texts as string[]).map((text) => text === 'I found matching schemes.' ? 'ಹೊಂದುವ ಯೋಜನೆಗಳು ಸಿಕ್ಕಿವೆ.' : 'ಉದಾಹರಣೆ ಯೋಜನೆ') } } } as any;
+      }
+      throw new Error(`Unexpected endpoint ${url}`);
+    });
+    vi.spyOn(apiClient, 'get').mockResolvedValue({ data: { success: true, data: { matches: [] } } } as any);
+
+    renderComponent(['/assistant']);
+    const textarea = screen.getByRole('textbox');
+    fireEvent.change(textarea, { target: { value: 'Show schemes for Tamil Nadu' } });
+    fireEvent.submit(textarea.closest('form')!);
+
+    expect(await screen.findByText('ಹೊಂದುವ ಯೋಜನೆಗಳು ಸಿಕ್ಕಿವೆ.')).toBeDefined();
+    expect(await screen.findByRole('link', { name: 'ಉದಾಹರಣೆ ಯೋಜನೆ' })).toBeDefined();
+    expect(post).toHaveBeenCalledWith('/translate', expect.objectContaining({ targetLang: 'kn' }));
   });
 
   it('automatically requests a simple explanation when the scheme action opens the assistant', async () => {
