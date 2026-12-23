@@ -430,7 +430,7 @@ export const AssistantPage: React.FC = () => {
                 <MicButton
                   size="lg"
                   showTranscript
-                  onResult={(text) => void send(text, true)}
+                  onResult={(text) => setInput(text)}
                 />
               </div>
             )}
@@ -599,7 +599,7 @@ export const AssistantPage: React.FC = () => {
             continuousConversation={interactionMode === 'voice'}
             autoStart={interactionMode === 'voice' && voiceListeningReady && !pending}
             idleTimeoutMs={15_000}
-            onResult={(text) => void send(text, true)}
+            onResult={(text) => interactionMode === 'voice' ? void send(text, true) : setInput(text)}
           />
           <button type="button" onClick={requestInteractionModeChange} className="whitespace-nowrap text-xs text-sanction underline underline-offset-4">
             {interactionMode === 'voice' ? t('onboarding.typingMode') : t('onboarding.voiceMode')}

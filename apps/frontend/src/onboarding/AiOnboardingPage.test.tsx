@@ -7,7 +7,7 @@ import { wasOnboardingSkipped } from './useOnboarding';
 import { apiClient } from '../api/client';
 import '../i18n/config';
 
-const voiceState = vi.hoisted(() => ({ transcript: '', recognitionLanguage: undefined as string | undefined }));
+const voiceState = vi.hoisted(() => ({ transcript: '', recognitionLanguage: undefined as string | undefined, say: vi.fn(async (_text: string) => {}) }));
 
 vi.mock('../voice', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../voice')>();
@@ -29,7 +29,7 @@ vi.mock('../voice', async (importOriginal) => {
         onClick={() => onResult(voiceState.transcript)}
       >Tap to speak</button>;
     },
-    useSpeak: () => ({ say: vi.fn(() => Promise.resolve()), stop: vi.fn(), speaking: false })
+    useSpeak: () => ({ say: voiceState.say, stop: vi.fn(), speaking: false })
   };
 });
 
@@ -38,6 +38,7 @@ describe('AiOnboardingPage Component Tests', () => {
 
   beforeEach(() => {
     vi.restoreAllMocks();
+    voiceState.say.mockClear();
     localStorage.clear();
     sessionStorage.clear();
     voiceState.recognitionLanguage = undefined;
@@ -66,6 +67,36 @@ describe('AiOnboardingPage Component Tests', () => {
     fireEvent.click(screen.getByRole('button', { name: mode === 'voice' ? /Speak my answers/i : /Type my answers/i }));
     fireEvent.click(screen.getByRole('button', { name: /Yes, correct/i }));
   };
+
+  it('keeps text mode silent while accepting a typed name', async () => {
+    localStorage.setItem('bharatassist_interaction_mode', 'typing');
+    renderComponent();
+    const input = screen.getByPlaceholderText('Your name');
+    fireEvent.change(input, { target: { value: 'Anita' } });
+    fireEvent.submit(input.closest('form')!);
+    await screen.findByText(/We understood.*Anita/);
+    fireEvent.click(screen.getByRole('button', { name: /Yes, correct/ }));
+    await screen.findByText('Which state do you live in?');
+    expect(voiceState.say).not.toHaveBeenCalled();
+  });
+
+  it('speaks the name question once and keeps typing available in voice mode', async () => {
+    localStorage.setItem('bharatassist_interaction_mode', 'voice');
+    const view = renderComponent();
+    await waitFor(() => expect(voiceState.say).toHaveBeenCalledTimes(1));
+    const input = screen.getByPlaceholderText('Your name');
+    fireEvent.change(input, { target: { value: 'Anita' } });
+    await waitFor(() => expect(input).toHaveProperty('value', 'Anita'));
+    view.rerender(<QueryClientProvider client={queryClient}><MemoryRouter><AiOnboardingPage /></MemoryRouter></QueryClientProvider>);
+    expect(voiceState.say).toHaveBeenCalledTimes(1);
+    fireEvent.submit(input.closest('form')!);
+    await waitFor(() => expect(voiceState.say).toHaveBeenCalledTimes(2));
+    fireEvent.click(screen.getByRole('button', { name: /Yes, correct/ }));
+    await waitFor(() => expect(voiceState.say).toHaveBeenCalledTimes(3));
+    expect(voiceState.say.mock.calls.map(call => call[0])).toEqual([
+      'What should we call you?', expect.stringContaining('Anita'), 'Which state do you live in?'
+    ]);
+  });
 
   it('renders initial language question and options', async () => {
     renderComponent();

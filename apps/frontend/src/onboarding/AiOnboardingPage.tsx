@@ -75,7 +75,7 @@ export const AiOnboardingPage: React.FC = () => {
   const [inputError, setInputError] = useState(false);
   const [simplifiedExplanation, setSimplifiedExplanation] = useState<string | null>(null);
   const [pendingConfirmation, setPendingConfirmation] = useState<PendingConfirmation | null>(null);
-  const [autoSpeakEnabled, setAutoSpeakEnabled] = useState(startingMode !== 'typing');
+  const [autoSpeakEnabled, setAutoSpeakEnabled] = useState(startingMode === 'voice');
   const [interactionMode, setInteractionMode] = useState<'voice' | 'typing' | null>(startingMode);
   const [listeningKey, setListeningKey] = useState<string | null>(null);
   const voiceListeningReady = listeningKey === location.key;
@@ -128,17 +128,6 @@ export const AiOnboardingPage: React.FC = () => {
     document.documentElement.scrollTop = 0;
   }, [location.key]);
 
-  // Read question aloud when step changes if autoSpeak is enabled
-  useEffect(() => {
-    if (showSummary || pendingConfirmation || !questionText) return;
-    if (autoSpeakEnabled) {
-      if (interactionMode === 'voice') speakThenListen(questionText);
-      else say(questionText);
-    } else if (interactionMode === 'voice') {
-      setVoiceListeningReady(true);
-    }
-  }, [index, questionText, autoSpeakEnabled, interactionMode, showSummary, pendingConfirmation, say, speakThenListen]);
-
   /** Formats a raw value into a human-readable display string */
   const formatDisplayValue = useCallback(
     (stepDef: OnboardingStep, val: string | number): string => {
@@ -165,16 +154,23 @@ export const AiOnboardingPage: React.FC = () => {
     return [t('onboarding.summaryTitle'), ...details, t('onboarding.voiceSummaryPrompt')].join('. ');
   }, [steps, profileDraft, t, formatDisplayValue]);
 
-  // Read the captured profile back and invite a spoken save or correction.
+  const pendingSpeech = pendingConfirmation && pendingConfirmation.stepId === step.id
+    ? t('onboarding.aiUnderstoodPrompt', {
+      field: pendingConfirmation.fieldLabel, value: pendingConfirmation.displayValue
+    }) : '';
+  const promptText = showSummary ? summarySpeech : pendingSpeech || questionText;
+  const promptKey = `${location.key}|${i18n.language}|${showSummary ? 'review' : pendingSpeech ? 'confirm' : 'question'}|${promptText}`;
+  const lastPrompt = useRef('');
   useEffect(() => {
-    if (!showSummary) return;
-    if (autoSpeakEnabled) {
-      if (interactionMode === 'voice') speakThenListen(summarySpeech);
-      else say(summarySpeech);
-    } else if (interactionMode === 'voice') {
-      setVoiceListeningReady(true);
-    }
-  }, [autoSpeakEnabled, interactionMode, showSummary, summarySpeech, say, speakThenListen]);
+    if (interactionMode !== 'voice' || !autoSpeakEnabled) return;
+    let cancelled = false;
+    queueMicrotask(() => {
+      if (cancelled || lastPrompt.current === promptKey) return;
+      lastPrompt.current = promptKey;
+      speakThenListen(promptText);
+    });
+    return () => { cancelled = true; };
+  }, [interactionMode, autoSpeakEnabled, promptKey, promptText, speakThenListen]);
 
   /** Prompts confirmation for an extracted or chosen value */
   const promptConfirmation = (val: string | number) => {
@@ -200,15 +196,6 @@ export const AiOnboardingPage: React.FC = () => {
       rawValue: val,
       displayValue: displayVal
     });
-
-    if (autoSpeakEnabled) {
-      const confirmPrompt = t('onboarding.aiUnderstoodPrompt', {
-        field: fieldLabel,
-        value: displayVal
-      });
-      if (interactionMode === 'voice') speakThenListen(confirmPrompt);
-      else say(confirmPrompt);
-    }
   };
 
   /** Confirms the pending value and moves to the next question */
@@ -223,6 +210,7 @@ export const AiOnboardingPage: React.FC = () => {
       const selectedMode = String(pendingConfirmation.rawValue) as 'voice' | 'typing';
       setInteractionMode(selectedMode);
       storeInteractionMode(selectedMode);
+      if (selectedMode === 'typing') stop();
       setAutoSpeakEnabled(selectedMode === 'voice');
     }
 
@@ -333,7 +321,6 @@ export const AiOnboardingPage: React.FC = () => {
       confirmPendingValue();
     } else {
       if (interactionMode === 'voice') speakThenListen(t('onboarding.confirmQuestion'));
-      else say(t('onboarding.confirmQuestion'));
     }
   };
 
@@ -402,9 +389,7 @@ export const AiOnboardingPage: React.FC = () => {
         simpleText = noteText || t('onboarding.simpleFallback');
     }
     setSimplifiedExplanation(simpleText);
-    if (autoSpeakEnabled) {
-      say(simpleText);
-    }
+    if (autoSpeakEnabled && interactionMode === 'voice') speakThenListen(simpleText);
   };
 
   /** Final save and transition */
@@ -434,7 +419,6 @@ export const AiOnboardingPage: React.FC = () => {
       return;
     }
     if (interactionMode === 'voice') speakThenListen(t('onboarding.voiceSummaryRetry'));
-    else say(t('onboarding.voiceSummaryRetry'));
   };
 
   const handleSkipAll = () => {
@@ -473,6 +457,9 @@ export const AiOnboardingPage: React.FC = () => {
               size="icon"
               onClick={() => {
                 if (autoSpeakEnabled && isSpeaking) stop();
+                voicePromptTokenRef.current++;
+                setVoiceListeningReady(false);
+                if (!autoSpeakEnabled) lastPrompt.current = '';
                 setAutoSpeakEnabled(!autoSpeakEnabled);
               }}
               title={autoSpeakEnabled ? t('onboarding.muteSpeech') : t('onboarding.enableSpeech')}

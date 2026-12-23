@@ -23,7 +23,7 @@ export const AccessModePrompt: React.FC = () => {
   const { t, i18n } = useTranslation();
   const navigate = useNavigate();
   const auth = useOptionalAuth();
-  const { say } = useSpeak();
+  const { say, stop } = useSpeak();
   const [stage, setStage] = useState<PromptStage>(() => getInteractionMode() ? null : 'language');
   const firstSetup = useRef(localStorage.getItem(ACCESS_SETUP_KEY) !== '1');
   const languages = getAvailableLanguages();
@@ -43,11 +43,18 @@ export const AccessModePrompt: React.FC = () => {
   }, [auth?.isAuthenticated, navigate]);
 
   useEffect(() => {
-    if (stage === 'language') say(t('onboarding.languageQuestion'));
-    if (stage === 'mode') say(t('onboarding.interactionQuestion'));
+    if (getInteractionMode() === 'typing') return;
+    let cancelled = false;
+    queueMicrotask(() => {
+      if (cancelled) return;
+      if (stage === 'language') void say(t('onboarding.languageQuestion'));
+      if (stage === 'mode') void say(t('onboarding.interactionQuestion'));
+    });
+    return () => { cancelled = true; };
   }, [stage, i18n.language, say, t]);
 
   const chooseMode = useCallback((mode: InteractionMode) => {
+    if (mode === 'typing') stop();
     setInteractionMode(mode);
     setStage(null);
     if (firstSetup.current) {
@@ -57,7 +64,7 @@ export const AccessModePrompt: React.FC = () => {
         state: { from: '/dashboard' }
       });
     }
-  }, [auth?.isAuthenticated, navigate]);
+  }, [auth?.isAuthenticated, navigate, stop]);
 
   const selectLanguage = useCallback((spoken: string) => {
     const transcript = spoken.toLocaleLowerCase(i18n.language);
