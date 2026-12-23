@@ -262,7 +262,10 @@ router.post('/login', validate(loginSchema), async (req, res, next) => {
   try {
     const { email, password, preferredLanguage } = req.body;
     const user = await UserModel.findOne({ email });
-    if (!user || !user.passwordHash) {
+    if (!user) {
+      return sendError(res, 'No account is linked to this email. Create an account first.', 404, 'ACCOUNT_NOT_FOUND');
+    }
+    if (!user.passwordHash) {
       return sendError(res, 'Invalid credentials', 401, 'INVALID_CREDENTIALS');
     }
 

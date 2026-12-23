@@ -160,13 +160,15 @@ function useToast() {
 
   React.useEffect(() => {
     listeners.push(setState);
+    // A route may publish a notice before this effect subscribes.
+    setState(memoryState);
     return () => {
       const index = listeners.indexOf(setState);
       if (index > -1) {
         listeners.splice(index, 1);
       }
     };
-  }, [state]);
+  }, []);
 
   return {
     ...state,

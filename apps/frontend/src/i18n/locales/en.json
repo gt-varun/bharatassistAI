@@ -348,6 +348,9 @@
                      "dpdpNote":  "Under the Digital Personal Data Protection Act you can ask for an export or deletion of anything held about you at any time. The controls above do it directly."
                  },
     "login":  {
+    "alreadySignedIn": "You already have an account and are signed in.",
+    "signupRequired": "No account was found with these details. Please sign up first.",
+    "accountExists": "An account already exists with these details. Please sign in.",
                   "eyebrow":  "Sign in",
                   "title":  "Pick up where you left off",
                   "desc":  "Sign in with your phone number or email to continue to your saved schemes and profile.",

@@ -61,6 +61,40 @@ describe('LoginPage happy paths', () => {
     localStorage.removeItem('bharatassist_interaction_mode');
   });
 
+  it.each([
+    ['/login', 'ACCOUNT_NOT_FOUND', /No account was found/, 'Create account'],
+    ['/signup', 'ACCOUNT_EXISTS', /An account already exists/, 'Pick up where you left off']
+  ] as const)('redirects phone account mismatch from %s', async (path, code, message, heading) => {
+    vi.spyOn(apiClient, 'post')
+      .mockResolvedValueOnce({ data: { success: true } } as any)
+      .mockRejectedValueOnce({ response: { data: { error: { code } } } });
+    renderLogin(path);
+    fireEvent.change(screen.getByLabelText('Mobile number'), { target: { value: '9876543210' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Send code' }));
+    fireEvent.change(await screen.findByLabelText('6-digit code'), { target: { value: '123456' } });
+    fireEvent.click(screen.getByRole('button', { name: path === '/login' ? 'Sign in' : 'Create account' }));
+    expect(await screen.findByRole('alert')).toHaveProperty('textContent', expect.stringMatching(message));
+    expect(screen.getByRole('heading', { name: heading })).toBeDefined();
+    expect(screen.getByLabelText('Mobile number')).toHaveProperty('value', '9876543210');
+    expect(screen.queryByLabelText('6-digit code')).toBeNull();
+    expect(speechMock.say).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['/login', 'ACCOUNT_NOT_FOUND', /No account was found/],
+    ['/signup', 'USER_EXISTS', /An account already exists/]
+  ] as const)('redirects email account mismatch from %s and clears the password', async (path, code, message) => {
+    vi.spyOn(apiClient, 'post').mockRejectedValueOnce({ response: { data: { error: { code } } } });
+    renderLogin(path);
+    fireEvent.click(screen.getByRole('button', { name: 'Email' }));
+    fireEvent.change(screen.getByLabelText('Email address'), { target: { value: 'citizen@example.com' } });
+    fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'password-test' } });
+    fireEvent.click(screen.getByRole('button', { name: path === '/login' ? 'Sign in' : 'Create account' }));
+    expect(await screen.findByRole('alert')).toHaveProperty('textContent', expect.stringMatching(message));
+    expect(screen.getByLabelText('Email address')).toHaveProperty('value', 'citizen@example.com');
+    expect(screen.getByLabelText('Password')).toHaveProperty('value', '');
+  });
+
   it('signs in with a registered phone and verified SMS code', async () => {
     const post = vi.spyOn(apiClient, 'post')
       .mockResolvedValueOnce({ data: { success: true, data: { message: 'OTP sent' } } } as any)

@@ -184,6 +184,15 @@ describe('Auth Routes', () => {
       expect(mockUser.save).toHaveBeenCalledOnce();
     });
 
+    it('directs an unregistered email to account creation without creating an account', async () => {
+      vi.mocked(UserModel.findOne).mockResolvedValue(null);
+      const res = await request(app).post('/api/auth/login')
+        .send({ email: 'new@example.com', password: 'secretpassword123' });
+      expect(res.status).toBe(404);
+      expect(res.body.error.code).toBe('ACCOUNT_NOT_FOUND');
+      expect(UserModel.create).not.toHaveBeenCalled();
+    });
+
     it('rejects login with wrong password', async () => {
       const passwordHash = await bcrypt.hash('secretpassword123', 10);
       const mockUser = {

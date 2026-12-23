@@ -1,4 +1,5 @@
-import { Suspense, type ReactNode } from 'react';
+import { Suspense, useEffect, useRef, type ReactNode } from 'react';
+import { toast } from './components/ui/use-toast';
 import { useTranslation } from 'react-i18next';
 import { createBrowserRouter, Navigate, Outlet, useLocation } from 'react-router-dom';
 import { AppShell } from './components/layout/AppShell';
@@ -15,8 +16,16 @@ const LandingPage = lazyWithRetry(() => import('./pages/LandingPage').then((m) =
 const LoginPage = lazyWithRetry(() => import('./pages/LoginPage').then((m) => ({ default: m.LoginPage })));
 
 function GuestOnly({ children }: { children: ReactNode }) {
+  const { t } = useTranslation();
   const { isAuthenticated } = useAuth();
   const location = useLocation();
+  const notified = useRef(false);
+  useEffect(() => {
+    if (isAuthenticated && location.pathname === '/signup' && !notified.current) {
+      notified.current = true;
+      toast({ description: t('login.alreadySignedIn') });
+    }
+  }, [isAuthenticated, location.pathname, t]);
   const requested = (location.state as { from?: string } | null)?.from;
   const destination = requested && requested.startsWith('/') && !requested.startsWith('//') && !/^\/(login|signup)(?:[/?#]|$)/.test(requested)
     ? requested

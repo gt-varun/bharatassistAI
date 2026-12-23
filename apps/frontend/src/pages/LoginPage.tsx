@@ -113,6 +113,47 @@ export const LoginPage: React.FC<{ mode?: 'signin' | 'signup' }> = ({ mode = 'si
   const [manualEntry, setManualEntry] = useState(false);
   const confirmedByVoice = useRef(false);
   const promptId = useRef(0);
+  const accountRoute = location.state as {
+    accountNotice?: 'signupRequired' | 'accountExists';
+    accountMethod?: Method;
+    accountPhone?: string;
+    accountEmail?: string;
+  } | null;
+
+  useEffect(() => {
+    if (!accountRoute?.accountNotice) return;
+    promptId.current++;
+    setMethod(accountRoute.accountMethod ?? 'otp');
+    setPhone(accountRoute.accountPhone ?? '');
+    setEmail(accountRoute.accountEmail ?? '');
+    setPassword('');
+    setOtp('');
+    setOtpSent(false);
+    setVoiceStage('phone');
+    setVoicePromptReady(false);
+    setDigitPreview('');
+    setError('');
+    setNotice('');
+    setManualEntry(false);
+    setResetStage('off');
+    phoneDigitsRef.current = '';
+    otpDigitsRef.current = '';
+  }, [location.key]);
+
+  const redirectAccountError = (err: unknown): boolean => {
+    const code = (err as { response?: { data?: { error?: { code?: string } } } })?.response?.data?.error?.code;
+    const notice = !isRegister && code === 'ACCOUNT_NOT_FOUND' ? 'signupRequired'
+      : isRegister && (code === 'ACCOUNT_EXISTS' || code === 'USER_EXISTS') ? 'accountExists' : null;
+    if (!notice) return false;
+    promptId.current++;
+    stop();
+    navigate(notice === 'signupRequired' ? '/signup' : '/login', {
+      replace: true,
+      state: { from, assistantHandoff, accountNotice: notice, accountMethod: method,
+        accountPhone: phone, accountEmail: email }
+    });
+    return true;
+  };
 
   const speakThenListen = (prompt: string) => {
     const id = ++promptId.current;
@@ -173,18 +214,20 @@ export const LoginPage: React.FC<{ mode?: 'signin' | 'signup' }> = ({ mode = 'si
       return;
     }
 
-    const prompt = otpSent
+    const nextPrompt = otpSent
       ? confirmedByVoice.current
         ? t('login.otpLabel')
         : t('login.otpSent', { phone: phoneForSpeech })
       : voiceStage === 'confirmPhone'
         ? `${phoneForSpeech}. ${t('onboarding.confirmQuestion')}`
         : t('login.errPhone');
+    const prompt = !otpSent && voiceStage === 'phone' && accountRoute?.accountNotice
+      ? `${t(`login.${accountRoute.accountNotice}`)} ${nextPrompt}` : nextPrompt;
     // Discard a superseded mount before starting device audio.
     let cancelled = false;
     queueMicrotask(() => { if (!cancelled) speakThenListen(prompt); });
     return () => { cancelled = true; promptId.current++; };
-  }, [interactionMode, manualEntry, method, otpSent, phoneForSpeech, resetStage, t, voiceStage]);
+  }, [interactionMode, manualEntry, method, otpSent, phoneForSpeech, resetStage, t, voiceStage, location.key]);
 
   const sendOtp = async () => {
     if (digitPreview) return;
@@ -236,6 +279,7 @@ export const LoginPage: React.FC<{ mode?: 'signin' | 'signup' }> = ({ mode = 'si
       otpDigitsRef.current = '';
       setOtp('');
       setDigitPreview('');
+      if (redirectAccountError(err)) return;
       setError(readableError(err, t('login.errOtp')));
       if (interactionMode === 'voice') speakThenListen(t('login.errOtp'));
     } finally {
@@ -364,6 +408,7 @@ export const LoginPage: React.FC<{ mode?: 'signin' | 'signup' }> = ({ mode = 'si
       }
       continueAfterAuthentication();
     } catch (err) {
+      if (redirectAccountError(err)) return;
       if (method === 'otp' && otpSent) {
         otpDigitsRef.current = '';
         setOtp('');
@@ -453,6 +498,11 @@ export const LoginPage: React.FC<{ mode?: 'signin' | 'signup' }> = ({ mode = 'si
               </p>
             )}
 
+              {accountRoute?.accountNotice && (
+                <p role="alert" className="rounded-xl border border-ochre-edge bg-ochre-tint px-4 py-3 text-sm leading-relaxed text-ink">
+                  {t(`login.${accountRoute.accountNotice}`)}
+                </p>
+              )}
             <form onSubmit={submit} className="mt-5 space-y-4">
               {resetStage === 'off' && method === 'otp' && !otpSent && (
                 <div className="space-y-2">
@@ -726,11 +776,11 @@ export const LoginPage: React.FC<{ mode?: 'signin' | 'signup' }> = ({ mode = 'si
 
             <p className="mt-5 text-center text-[0.875rem] text-ink-2">
               {isRegister ? (
-                <Link to="/login" state={location.state} className="font-semibold text-sanction underline-offset-4 hover:underline">
+                <Link to="/login" state={{ from, assistantHandoff }} className="font-semibold text-sanction underline-offset-4 hover:underline">
                   {t('login.haveAccountSignIn')}
                 </Link>
               ) : (
-                <Link to="/signup" state={location.state} className="font-semibold text-sanction underline-offset-4 hover:underline">
+                <Link to="/signup" state={{ from, assistantHandoff }} className="font-semibold text-sanction underline-offset-4 hover:underline">
                   {t('login.noAccountCreate')}
                 </Link>
               )}
